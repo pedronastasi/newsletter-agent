@@ -1,0 +1,26 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+dist/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Drafts the agent writes
+drafts/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json
+
+# Worktrees the sdlc skills create
+.claude/worktrees/
