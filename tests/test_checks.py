@@ -104,6 +104,9 @@ ONE_FAULT = {
         saying("See www.example.com"),
         saying("See shop.example.com/kit."),
         saying("Write to potter@example.com"),
+        saying("See x.example"),
+        saying("See a.b.example."),
+        saying("See kit.pdf"),
     ],
     "markup": [
         saying("Glaze <b>thin</b>"),
@@ -161,6 +164,7 @@ def test_the_reasons_come_together() -> None:
         "Cones 5 < 6, or {a} and 3 * 4 | 5",
         "Mix one part to three. Then wait",
         "A neuroscientist wrote 24 pages",
+        "Any glaze, p.ex. a matt one, a.k.a. a dry one, e.g. ash",
     ],
 )
 def test_ordinary_text_passes(text: str) -> None:

@@ -69,8 +69,12 @@ _GAP = rf"[\s{_DASHES}]{{0,3}}"
 _PERCENT = r"[%\uff05\ufe6a\u066a\u2030]"
 _PERCENTAGE = re.compile(rf"\d\s?{_PERCENT}|{_PERCENT}\s?\d")
 # "glaze.Then" is a missing space, so the end of a host name is in one case.
+_HOST_END = r"\.(?:[a-z]{2,24}|[A-Z]{2,24})(?!\w)"
 _ADDRESS = re.compile(
-    r"\w://|\b(?i:www)\.|[\w-]\.(?:[a-z]{2,24}|[A-Z]{2,24})(?!\w)|\w@\w[\w-]*\.\w"
+    r"\w://|\b(?i:www)\.|\w@\w[\w-]*\.\w"
+    rf"|[\w.-][\w-]{_HOST_END}"
+    # One letter and a last point make an abbreviation, as in "p.ex."
+    rf"|(?<![\w-])\w{_HOST_END}(?!\.(?!\w))"
 )
 _MARKUP = re.compile(r"<[a-zA-Z/!?]|\*\||\{\{|\{%")
 

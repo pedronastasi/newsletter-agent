@@ -180,6 +180,10 @@ Prices are compared as text rather than as numbers: `1.500` is one thing in
 Madrid and another in Dublin, and the file does not say which. `€24` is
 therefore refused when the file says `€24.00`.
 
+A name with a point inside, such as `example.com`, counts as an address. So does
+`kit.pdf`, since nothing in the text tells one from the other. An abbreviation
+such as `p.ex.` does not.
+
 The words of the two lists match whole and in any case. There is no way to state
 an offer in the facts file yet, so no draft can announce one. A post about "80%
 cotton" cannot quote that figure either; a false refusal costs one more try, and
