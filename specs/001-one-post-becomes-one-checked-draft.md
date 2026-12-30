@@ -109,9 +109,10 @@ Asking the model to be careful is the reflexive defence, and it is not one. What
 holds is that a model that obeys the post has nothing to obey with:
 
 - It has no tools. It cannot open an address, read a file or run anything.
-- It receives the instructions, the post, and the products and reasons of this
-  run. The post goes in a message of its own, marked as material to write
-  about. No key, path or setting is ever in a message.
+- Its first request holds three things: the instructions, the products of the
+  facts file, and the post, which goes in a message of its own, marked as
+  material to write about. The second request adds the refused draft and the
+  reasons for refusing it, and nothing else. No key, path or setting is ever in a message.
 - Its only output is the draft below, which is checked, and then read by a
   person (C2).
 
@@ -125,11 +126,11 @@ The model fills these fields:
 | Field         | Rule                                                                                |
 | ------------- | ----------------------------------------------------------------------------------- |
 | `reason`      | Why this email is worth sending, for the person who reviews it; 1 to 500 characters |
-| `products`    | The keys of the products it promotes, 0 to 3, each in the facts file                |
+| `products`    | The keys of the products it promotes, 0 to 3                                        |
 | `subject`     | 1 to 80 characters                                                                  |
 | `previewText` | 1 to 150 characters                                                                 |
 | `heading`     | 1 to 80 characters                                                                  |
-| `paragraphs`  | 1 to 8, plain text, each of 1 to 600 characters                                     |
+| `paragraphs`  | 1 to 8, each of 1 to 600 characters                                                 |
 | `button`      | `{ label, url }`, the label of 1 to 40 characters                                   |
 | `secondLink`  | The same shape, or null                                                             |
 
@@ -152,15 +153,15 @@ markup, no draft needs any to be trusted.
 paragraphs and link labels. `reason` is not checked, since only the reviewer
 reads it.
 
-| Reason            | Refused when                                                                               |
-| ----------------- | ------------------------------------------------------------------------------------------ |
-| `invalid_shape`   | The answer breaks a rule of the shape above, or is not in that shape at all                |
-| `unknown_product` | A key in `products` is not in the facts file                                               |
-| `unknown_price`   | The text holds an amount of money that is not the exact `price` of a product in `products` |
-| `unknown_offer`   | The text holds a percentage or one of the `offerWords`                                     |
-| `unknown_link`    | A `url` is neither the post's address nor the `url` of a product in `products`             |
-| `link_in_text`    | The text holds a web or email address                                                      |
-| `markup`          | The text holds an HTML tag, or `*\|`, `{{` or `{%`, which mailing services replace         |
+| Reason            | Refused when                                                                                                   |
+| ----------------- | -------------------------------------------------------------------------------------------------------------- |
+| `invalid_shape`   | The answer breaks a rule of the shape above, or is not in that shape at all                                    |
+| `unknown_product` | A key in `products` is not in the facts file                                                                   |
+| `unknown_price`   | The text holds an amount of money that is not the exact `price` of a product the draft names in its `products` |
+| `unknown_offer`   | The text holds a percentage or one of the `offerWords`                                                         |
+| `unknown_link`    | A `url` is neither the post's address nor the `url` of a product the draft names in its `products`             |
+| `link_in_text`    | The text holds a web or email address                                                                          |
+| `markup`          | The text holds an HTML tag, or `*\|`, `{{` or `{%`, which mailing services replace                             |
 
 An amount of money is a number next to a currency sign, an ISO 4217 code or one
 of the `moneyWords`, before or after it, with or without a space. The number
@@ -234,17 +235,19 @@ them.
 6. **V6** — No post, two posts, another `link`, a protected post, an empty one,
    one over the limit, a redirect, an answer over 2 MB, one that is not JSON and
    a blog that does not answer each end with code 1, without calling the model.
-7. **V7** — The text given to the model has no tags, scripts or styles, and is in
-   a message apart from the instructions. The model is given no tools.
+7. **V7** — The text given to the model has no tags, scripts or styles, and is in a message apart from the instructions. The first request holds only the
+   instructions, the products and the post. The model is given no tools.
 8. **V8** — The provider's key appears in no message, on neither output and not in the
    draft. The paths given to `--facts` and `--out` appear in no message.
 9. **V9** — Each reason in the table is given for a draft that breaks that rule
    alone, and for no other. The limits of the shape are tried on both sides.
 10. **V10** — A price beside its product passes. `€24`, `€24.005`, `€124.00`,
-    `24 euros`, `EUR 24`, a product's price when it is not in `products`, and a
-    price only the post has are all refused.
+    `24 euros`, `EUR 24`, the price of a product in the facts file that
+    the draft does not name, and a price only the post has are all refused. So
+    is a link to the page of a product the draft does not name; one to the post
+    or to a product it names passes.
 11. **V11** — A refused first draft and a good second one save the second, with
-    `attempts` 2. The second request holds every reason of the first refusal.
+    `attempts` 2. The second request holds the refused draft and every reason for refusing it.
 12. **V12** — Two refused drafts save nothing, print the reasons and end with
     code 1, after exactly two requests.
 13. **V13** — A model that errors, one that takes longer than the limit, and one
