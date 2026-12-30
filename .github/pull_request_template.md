@@ -43,7 +43,7 @@ Delete this section if there is none.
 
 <!--
 Two checks a job cannot do for you. Everything CI can verify - types, lint,
-format, tests, coverage, secrets, CodeQL - is verified by CI and is
+format, tests, secrets, CodeQL - is verified by CI and is
 deliberately not a checkbox here.
 -->
 
