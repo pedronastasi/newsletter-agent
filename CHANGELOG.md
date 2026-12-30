@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 (2026-12-30)
+
+## What's Changed
+* test: add a post about a price to the evals (spec 001) by @pedronastasi in https://github.com/pedronastasi/newsletter-agent/pull/6
+
+
+**Full Changelog**: https://github.com/pedronastasi/newsletter-agent/compare/v0.2.0...v0.2.1
+
 ## 0.2.0 (2026-12-30)
 
 ## What's Changed
