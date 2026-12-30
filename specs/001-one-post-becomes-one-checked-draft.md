@@ -263,9 +263,9 @@ them.
     `attempts` 2. The second request holds the refused draft and every reason for refusing it.
 12. **V12** — Two refused drafts save nothing, print the reasons and end with
     code 1, after exactly two requests.
-13. **V13** — A model that errors, one that takes longer than the limit, and one
-    without structured output end with code 1 after at most one request, and
-    save nothing.
+13. **V13** — A model that errors, one that declines to write, one that takes
+    longer than the limit, and one without structured output end with code 1
+    after at most one request, and save nothing.
 14. **V14** — With no model named, one with no provider, or a provider whose
     package is missing, the run ends with code 2 and no request. The last names
     the package to install.

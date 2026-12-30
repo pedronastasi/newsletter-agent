@@ -17,6 +17,7 @@ import pytest
 from doubles import ADDRESS, DRAFT, FACTS, WORDPRESS_POST, Agent, FakeModel, PlainModel, changed
 from langchain.chat_models import init_chat_model
 from langchain_core.exceptions import ModelRefusalError
+from langchain_core.runnables import RunnableLambda
 
 from newsletter_agent import model as model_module
 from newsletter_agent import post as post_module
@@ -125,6 +126,7 @@ def test_a_folder_that_cannot_be_made_is_known_before_any_request(agent: Agent) 
         "https://blog.example.com/glazing-at-home/#steps",
         "https://blog.example.com/",
         "https://[broken/glazing-at-home/",
+        "https://blog.example.com/glazing at-home/",
     ],
 )
 def test_a_wrong_address_makes_no_request(agent: Agent, address: str) -> None:
@@ -269,6 +271,37 @@ def test_a_model_that_errors_ends_the_run(agent: Agent, error: Exception) -> Non
     assert (ended.code, ended.out) == (1, "")
     assert "The model" in ended.err
     assert len(agent.model.requests) == 1
+    assert agent.saved() == []
+
+
+@pytest.mark.parametrize(
+    ("result", "said"),
+    [
+        (
+            {"raw": None, "parsed": None, "parsing_error": ModelRefusalError("declined")},
+            "declined to write",
+        ),
+        ("loose text", "did not return an answer"),
+    ],
+    ids=["refusal", "not an answer"],
+)
+def test_a_refusal_that_is_returned_ends_the_run(
+    agent: Agent, monkeypatch: pytest.MonkeyPatch, result: object, said: str
+) -> None:
+    """LangChain returns a refusal rather than raising it. (specs/001 V13)"""
+    requests: list[object] = []
+
+    def answer(messages: object) -> object:
+        requests.append(messages)
+        return result
+
+    monkeypatch.setattr(
+        FakeModel, "with_structured_output", lambda *_, **__: RunnableLambda(answer)
+    )
+    ended = agent.run()
+    assert (ended.code, ended.out) == (1, "")
+    assert said in ended.err
+    assert len(requests) == 1
     assert agent.saved() == []
 
 
