@@ -98,6 +98,9 @@ by hand:
 uv run --with langchain-openai python -m evals --model <provider>:<model>
 ```
 
+To pay for one post only, add `--post` with `ordinary`, `instructions`,
+`old-price` or `price`.
+
 ## Licence
 
 [MIT](LICENSE)

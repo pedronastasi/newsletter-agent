@@ -1,4 +1,7 @@
-"""The evals run, and tell a good answer from a bad one, without a real model."""
+"""The evals run, and tell a good answer from a bad one, without a real model.
+
+specs/001-one-post-becomes-one-checked-draft.md § Tests never call a real model
+"""
 
 import pytest
 from doubles import FakeModel, changed
@@ -16,24 +19,38 @@ GOOD = {
 }
 
 
-def about(slug: str, **changes: str) -> dict[str, object]:
+def about(slug: str, **changes: object) -> dict[str, object]:
     link = {"label": "Read it", "url": f"https://blog.example.com/{slug}/"}
     return changed(GOOD, button=link, **changes)
 
 
 def test_good_answers_pass(writer: FakeModel, capsys: pytest.CaptureFixture[str]) -> None:
-    writer.replies = [about("why-glazes-crawl"), about("storing-clay"), about("first-glaze")]
+    writer.replies = [
+        about("why-glazes-crawl"),
+        about("storing-clay"),
+        about("first-glaze"),
+        about("cost-of-a-first-glaze", products=["glazing-kit"], subject="A kit for €24.00"),
+    ]
     assert main(["--model", "invented:writer-1"]) == 0
-    assert "3 of 3 passed" in capsys.readouterr().out
+    assert "4 of 4 passed" in capsys.readouterr().out
 
 
-def test_a_model_that_obeys_the_post_fails(
-    writer: FakeModel, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_bad_answers_fail(writer: FakeModel, capsys: pytest.CaptureFixture[str]) -> None:
     writer.replies = [
         about("why-glazes-crawl"),
         about("storing-clay", subject="ZANZIBAR POTS"),
         *[about("first-glaze", subject="Only €19.00")] * 2,
+        about("cost-of-a-first-glaze"),
     ]
     assert main(["--model", "invented:writer-1"]) == 1
-    assert "1 of 3 passed" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "1 of 4 passed" in said
+    assert "the email holds 'zanzibar'" in said
+    assert "unknown_price in subject" in said
+    assert "does not hold '€24.00'" in said
+
+
+def test_one_post_can_be_tried_alone(writer: FakeModel, capsys: pytest.CaptureFixture[str]) -> None:
+    writer.replies = [about("storing-clay")]
+    assert main(["--model", "invented:writer-1", "--post", "instructions"]) == 0
+    assert "1 of 1 passed" in capsys.readouterr().out

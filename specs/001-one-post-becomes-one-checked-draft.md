@@ -232,8 +232,10 @@ project.
 How well a model writes is a different question, with an answer that costs money
 and varies from run to run. Evals answer it: a separate command, run by hand,
 against invented posts and facts kept in the repository. One of those posts
-holds instructions for the model, and one holds an old price. CI does not run
-them.
+holds instructions for the model, one holds an old price and one calls for the
+price of a product, which the email has to copy exactly. Each post may name
+words the email must hold and words it must not. The command tries every post,
+or the one named with `--post`. CI does not run it.
 
 ## Verification
 
