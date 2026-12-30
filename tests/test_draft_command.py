@@ -405,6 +405,8 @@ def with_content(**content: Any) -> list[dict[str, Any]]:  # noqa: ANN401
         (many(2), "2 published posts"),
         ([changed(WORDPRESS_POST, link=ADDRESS + "again/")], "another address"),
         ([changed(WORDPRESS_POST, link=ADDRESS.replace("blog", "shop"))], "another address"),
+        ([changed(WORDPRESS_POST, link=ADDRESS + "?from=feed")], "another address"),
+        ([changed(WORDPRESS_POST, link=ADDRESS + "#top")], "another address"),
         (with_content(protected=True), "password"),
         (with_content(rendered="<p> &nbsp;</p><script>x</script>"), "no text"),
         (with_content(rendered="a" * 40_000), "40,000"),

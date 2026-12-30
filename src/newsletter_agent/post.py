@@ -108,13 +108,17 @@ def _path(url: str) -> str:
     return unquote(urlsplit(url).path).rstrip("/")
 
 
+def _has_more_than_a_path(url: str) -> bool:
+    return "?" in url or "#" in url
+
+
 def read_address(url: str, facts: Facts) -> PostAddress:
     host = https_host(url)
     if host is None:
         raise UsageError("The address must be https, with no user name, password or port.")
     if host not in facts.sites:
         raise UsageError(f"The host {host} is not one of the sites in the facts file.")
-    if "?" in url or "#" in url:
+    if _has_more_than_a_path(url):
         raise UsageError("The address must have no `?` or `#` part.")
     path = _path(url)
     slug = path.rpartition("/")[2]
@@ -162,7 +166,8 @@ def read_post(address: PostAddress) -> Post:
     if len(found) != 1:
         raise RunError(f"The blog has {len(found)} published posts at that address, not one.")
     post = found[0]
-    if https_host(post.link) != address.host or _path(post.link) != address.path:
+    same_page = https_host(post.link) == address.host and _path(post.link) == address.path
+    if not same_page or _has_more_than_a_path(post.link):
         raise RunError("The post the blog answered with has another address.")
     if post.content.protected:
         raise RunError("The post is protected by a password.")
