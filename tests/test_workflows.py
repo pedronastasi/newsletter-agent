@@ -30,3 +30,11 @@ def test_containers_are_pinned_to_a_digest(workflow: Path) -> None:
 @pytest.mark.parametrize("workflow", WORKFLOWS, ids=lambda path: path.name)
 def test_npx_packages_are_pinned_to_a_version(workflow: Path) -> None:
     assert unpinned(r"npx\b.*?--package[ =](\S+)", r"@\d+\.\d+\.\d+$", workflow) == []
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS, ids=lambda path: path.name)
+def test_downloads_are_checked_against_a_checksum(workflow: Path) -> None:
+    text = workflow.read_text()
+    steps = [step for step in re.split(r"^ +- ", text, flags=re.MULTILINE) if "curl" in step]
+    assert [step for step in steps if "sha256sum --check" not in step] == []
+    assert "releases/latest" not in text
