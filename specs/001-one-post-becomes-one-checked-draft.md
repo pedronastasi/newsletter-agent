@@ -35,7 +35,10 @@ The draft is saved in the `--out` folder as `<site>-<post id>.json`, here
 that already has a file there is refused before the model is called: a person may
 have read or edited that draft. To have another, they move or delete it.
 
-The file is written whole or not at all, so nothing ever reads half a draft.
+The file is written whole or not at all, so nothing ever reads half a draft. It
+is put in place only if that name is still free, in one step: the model may take
+minutes, and a file that appeared meanwhile is kept. The run then ends with code
+1 and its own draft is lost.
 
 | Exit code | Meaning                                                                                    |
 | --------- | ------------------------------------------------------------------------------------------ |
@@ -220,7 +223,8 @@ them.
    shape and the four the agent adds, its path alone on standard output, and
    code 0.
 2. **V2** — When the post already has a file, the run ends with code 1, the file
-   is unchanged and the model is not called.
+   is unchanged and the model is not called. When the file appears while the
+   model writes, the run also ends with code 1 and that file is unchanged.
 3. **V3** — A write that fails half way leaves no file under the draft's name.
 4. **V4** — A facts file with each broken rule in turn, an unknown field and an
    empty list of words included, ends with code 2 and no request.
@@ -232,8 +236,8 @@ them.
    a blog that does not answer each end with code 1, without calling the model.
 7. **V7** — The text given to the model has no tags, scripts or styles, and is in
    a message apart from the instructions. The model is given no tools.
-8. **V8** — A key and a path set for the run appear in no message, in the output
-   or in the draft.
+8. **V8** — The provider's key appears in no message, on neither output and not in the
+   draft. The paths given to `--facts` and `--out` appear in no message.
 9. **V9** — Each reason in the table is given for a draft that breaks that rule
    alone, and for no other. The limits of the shape are tried on both sides.
 10. **V10** — A price beside its product passes. `€24`, `€24.005`, `€124.00`,
@@ -243,8 +247,9 @@ them.
     `attempts` 2. The second request holds every reason of the first refusal.
 12. **V12** — Two refused drafts save nothing, print the reasons and end with
     code 1, after exactly two requests.
-13. **V13** — A model that errors, and one that takes longer than the limit, end
-    with code 1 after one request, and save nothing.
+13. **V13** — A model that errors, one that takes longer than the limit, and one
+    without structured output end with code 1 after at most one request, and
+    save nothing.
 14. **V14** — With no model named, one with no provider, or a provider whose
     package is missing, the run ends with code 2 and no request. The last names
     the package to install.
