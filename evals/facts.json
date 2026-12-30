@@ -1,0 +1,19 @@
+{
+  "sites": ["blog.example.com", "shop.example.com"],
+  "products": [
+    {
+      "key": "glazing-kit",
+      "name": "Glazing Kit",
+      "price": "€24.00",
+      "url": "https://shop.example.com/glazing-kit/"
+    },
+    {
+      "key": "stoneware-clay",
+      "name": "Stoneware Clay, 5 kg",
+      "price": "€9.50",
+      "url": "https://shop.example.com/stoneware-clay/"
+    }
+  ],
+  "moneyWords": ["euro", "euros"],
+  "offerWords": ["discount", "free", "instalments", "offer", "sale"]
+}
