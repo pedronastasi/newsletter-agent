@@ -13,8 +13,8 @@ jobs:
     permissions: { contents: write, pull-requests: write }
     # With a GitHub App the release PR's checks run on their own; without it,
     # someone approves them on each one (dev-standards ADR-0006). Uncomment once
-    # the secrets exist and Renovate has pinned `uses:` above to a commit: the
-    # key can write, so it never goes to a ref that can move.
+    # the secrets exist. The key can write, so `uses:` above stays pinned to a
+    # commit, never a ref that can move.
     # secrets:
     #   app-client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
     #   app-private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}

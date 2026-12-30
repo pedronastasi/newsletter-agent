@@ -59,7 +59,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Validate Renovate config
-        run: npx --yes --package renovate renovate-config-validator
+        run: npx --yes --package renovate@45.55.0 renovate-config-validator
 
   secrets:
     runs-on: ubuntu-latest
@@ -84,7 +84,7 @@ jobs:
 
   semgrep:
     runs-on: ubuntu-latest
-    container: semgrep/semgrep:1.190.0
+    container: semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Trust the checkout
