@@ -1,0 +1,102 @@
+name: CI
+
+# dev-standards' reusable CI is for Node and installs with pnpm, so the jobs are
+# here, following it. The spec check is still its script, run from there.
+
+on:
+  push: { branches: [main] }
+  pull_request:
+
+# A new push to a pull request cancels the run still going for its previous
+# commit. Every other run, such as a push to main, gets a group of its own.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.13", "3.14"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
+      - name: Typecheck
+        run: uv run --no-sync mypy
+      - name: Lint
+        run: uv run --no-sync ruff check
+      - name: Format
+        run: uv run --no-sync ruff format --check
+      - name: Test
+        run: uv run --no-sync pytest
+      - name: Build
+        run: uv build
+
+  specs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: pedronastasi/dev-standards
+          ref: b0041846699c0acd46201b7033dbc723dafb8efa
+          path: .dev-standards
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 26 }
+      - name: Spec metadata and index
+        run: node .dev-standards/plugins/sdlc/scripts/spec-index.mjs --check --specs specs --adr docs/adr --tests tests
+
+  renovate-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Validate Renovate config
+        run: npx --yes --package renovate renovate-config-validator
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { fetch-depth: 0 }
+      # The release lookup is authenticated, so a shared runner's anonymous rate
+      # limit cannot silently skip the scan.
+      - name: Install gitleaks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fetch() { curl -sSfL --retry 5 --retry-delay 5 --retry-all-errors "$@"; }
+          fetch -H "Authorization: Bearer $GH_TOKEN" -o "$RUNNER_TEMP/gitleaks.json" https://api.github.com/repos/gitleaks/gitleaks/releases/latest
+          GITLEAKS_VERSION=$(grep -oP '"tag_name":\s*"v\K[^"]+' "$RUNNER_TEMP/gitleaks.json" || true)
+          if [ -z "$GITLEAKS_VERSION" ]; then echo "::error::Could not resolve the latest gitleaks version"; exit 1; fi
+          fetch -o "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          tar xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          sudo mv "$RUNNER_TEMP/gitleaks" /usr/local/bin/
+      - name: Scan history for committed secrets
+        run: gitleaks git . --verbose --redact
+
+  semgrep:
+    runs-on: ubuntu-latest
+    container: semgrep/semgrep:1.190.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Scan with Semgrep's open rules
+        run: semgrep scan --metrics off --error --config p/python
+
+  codeql:
+    runs-on: ubuntu-latest
+    permissions: { security-events: write, contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with: { languages: python }
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
