@@ -1,8 +1,11 @@
 """Waits a fixed time for work that may never end."""
 
 import contextvars
+import os
+import sys
 import threading
 from collections.abc import Callable
+from typing import NoReturn
 
 
 class OverdueError(Exception):
@@ -12,8 +15,17 @@ class OverdueError(Exception):
 _overdue: list[threading.Thread] = []
 
 
-def work_is_left_running() -> bool:
-    return any(thread.is_alive() for thread in _overdue)
+def leave(code: int) -> NoReturn:
+    """End the program, even while overdue work is still running.
+
+    LangChain waits in threads that Python joins before it ends, so a model that
+    never answers would keep the program open after its time is up.
+    """
+    if any(thread.is_alive() for thread in _overdue):
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(code)
+    sys.exit(code)
 
 
 def within[T](seconds: float, work: Callable[[], T]) -> T:

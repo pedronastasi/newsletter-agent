@@ -13,6 +13,7 @@ from pathlib import Path
 from langchain_core.language_models import BaseChatModel
 from pydantic import TypeAdapter
 
+from newsletter_agent.deadline import leave
 from newsletter_agent.errors import RunError
 from newsletter_agent.facts import read_facts
 from newsletter_agent.flow import write_checked_draft
@@ -65,4 +66,4 @@ def main(arguments: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    leave(main())

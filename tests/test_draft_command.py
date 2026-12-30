@@ -476,8 +476,15 @@ def test_a_blog_that_does_not_answer_ends_the_run(
     assert agent.model.requests == []
 
 
-def test_the_blog_is_asked_as_the_spec_says(agent: Agent) -> None:
-    """(specs/001 V6)"""
+def test_the_blog_is_asked_as_the_spec_says(
+    agent: Agent, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Without the login a `.netrc` holds for it. (specs/001 V6)"""
+    netrc = tmp_path / ".netrc"
+    netrc.write_text("machine blog.example.com login someone password invented\n")
+    netrc.chmod(0o600)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("NETRC", str(netrc))
     agent.run("https://BLOG.example.com/glazing-at-home")
     [request] = agent.blog.requests
     assert request.method == "GET"

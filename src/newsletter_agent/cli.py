@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from newsletter_agent.deadline import work_is_left_running
+from newsletter_agent.deadline import leave
 from newsletter_agent.draft import SavedDraft, Source
 from newsletter_agent.errors import RunError, UsageError
 from newsletter_agent.facts import read_facts
@@ -71,11 +71,4 @@ def run(arguments: Sequence[str] | None = None) -> int:
 
 
 def main() -> None:
-    code = run()
-    if work_is_left_running():
-        # LangChain waits in threads that Python joins before it ends, so a model
-        # that never answers would keep the command open after its time is up.
-        sys.stdout.flush()
-        sys.stderr.flush()
-        os._exit(code)
-    sys.exit(code)
+    leave(run())

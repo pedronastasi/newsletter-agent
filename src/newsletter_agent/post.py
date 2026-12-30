@@ -124,6 +124,8 @@ def read_address(url: str, facts: Facts) -> PostAddress:
 
 
 def _download(address: PostAddress) -> bytes:
+    # httpx sends what a `.netrc` holds only to who asks for it, and a test holds it
+    # to that. The proxy variables are obeyed, for whoever needs one.
     with (
         httpx.Client(follow_redirects=False, timeout=BLOG_SECONDS) as client,
         client.stream(

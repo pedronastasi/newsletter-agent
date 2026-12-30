@@ -35,7 +35,7 @@ def no_connections(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 @pytest.fixture(autouse=True)
 def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """Whatever the person who runs the tests has set changes nothing."""
-    for name in os.environ:
+    for name in list(os.environ):
         if name.startswith(("NEWSLETTER_AGENT_", "LANGSMITH_", "LANGCHAIN_")):
             monkeypatch.delenv(name)
 
