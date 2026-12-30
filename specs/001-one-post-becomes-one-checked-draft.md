@@ -1,6 +1,7 @@
 ---
 status: implemented
 implemented: 2026-12-30
+pr: 4
 constitution: [C2, C3, C4]
 adr: [0001]
 ---

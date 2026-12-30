@@ -13,6 +13,6 @@ test fails the check.
 | Spec                                                                                  | Status      | Implemented | PR  | Tests | Constitution | ADRs   |
 | ------------------------------------------------------------------------------------- | ----------- | ----------- | --- | ----- | ------------ | ------ |
 | [000 — Constitution](000-constitution.md)                                             | standing    | —           | —   | —     | —            | —      |
-| [001 — One Post Becomes One Checked Draft](001-one-post-becomes-one-checked-draft.md) | implemented | 2026-12-30  | —   | 5     | C2, C3, C4   | [0001] |
+| [001 — One Post Becomes One Checked Draft](001-one-post-becomes-one-checked-draft.md) | implemented | 2026-12-30  | #4  | 5     | C2, C3, C4   | [0001] |
 
 [0001]: ../docs/adr/0001-langchain-and-langgraph-over-a-smaller-library.md
