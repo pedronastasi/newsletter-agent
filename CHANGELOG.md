@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 (2026-12-30)
+
+## What's Changed
+* feat: write one checked draft from one post (spec 001) by @pedronastasi in https://github.com/pedronastasi/newsletter-agent/pull/4
+
+
+**Full Changelog**: https://github.com/pedronastasi/newsletter-agent/compare/v0.1.0...v0.2.0
+
 ## 0.1.0 (2026-12-30)
 
 ## What's Changed
