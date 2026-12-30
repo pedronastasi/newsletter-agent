@@ -1,6 +1,6 @@
 [project]
 name = "newsletter-agent"
-version = "0.0.0"
+version = "0.1.0"
 description = "An AI agent that drafts newsletter emails from blog posts, checks each one against a file of facts, and leaves the sending to a person."
 readme = "README.md"
 license = "MIT"
