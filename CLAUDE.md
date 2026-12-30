@@ -4,8 +4,8 @@
 
 An agent that reads a blog post and a file of facts, writes a newsletter email
 and checks it against those facts. It proposes and never sends. Python, with
-LangChain and LangGraph. Nothing is built yet. This repository is public and
-holds invented examples only.
+LangChain and LangGraph. This repository is public and holds invented examples
+only.
 
 ## Commands
 
@@ -17,6 +17,18 @@ holds invented examples only.
 | `uv run ruff format --check` | Formatting; `uv run ruff format` applies         |
 | `uv run pytest`              | Tests                                            |
 | `uv build`                   | Build the package into `dist/`                   |
+| `uv run python -m evals …`   | Try a real model on `evals/posts/`; costs money  |
+
+## Architecture
+
+- `cli.py` runs the steps of spec 001 in order and turns errors into exit codes.
+- `facts.py`, `post.py`, `draft.py`, `checks.py`, `prompt.py` and `store.py` are
+  plain Python and Pydantic. Only `model.py`, which asks for one answer, and
+  `flow.py`, the graph of writing, checking and writing again, import LangChain or
+  LangGraph (ADR-0001).
+- `deadline.py` limits the wait for the blog and the model, retries included.
+- `tests/conftest.py` replaces both with doubles and fails a test that connects.
+- `evals/` calls a real model with invented posts. Only a person runs it.
 
 ## Conventions
 

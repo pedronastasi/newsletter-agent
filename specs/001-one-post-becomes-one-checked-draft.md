@@ -1,5 +1,6 @@
 ---
-status: specified
+status: implemented
+implemented: 2026-12-30
 constitution: [C2, C3, C4]
 adr: [0001]
 ---
@@ -32,8 +33,8 @@ newsletter-agent draft https://blog.example.com/glazing-at-home/ \
 
 The draft is saved in the `--out` folder as `<site>-<post id>.json`, here
 `blog.example.com-42.json`. The folder is created when it is missing. A post
-that already has a file there is refused before the model is called: a person may
-have read or edited that draft. To have another, they move or delete it.
+that already has a file there is refused before the model is called: a person
+may have read or edited that draft. To have another, they move or delete it.
 
 The file is written whole or not at all, so nothing ever reads half a draft. It
 is put in place only if that name is still free, in one step: the model may take
@@ -87,17 +88,18 @@ unknown field is an error, so that a misspelt one is noticed.
 
 ## The post is read from WordPress, on a site the facts file names
 
-The address is `https`, with no user name, password or port, and its host is in
-`sites`. The agent asks that site's public REST API for the published post whose
-slug is the last part of the address:
+The address is `https`, with no user name, password, port, `?` or `#` part, and
+its host is in `sites`. The agent asks that site's public REST API for the
+published post whose slug is the last part of the address:
 `https://<host>/wp-json/wp/v2/posts?slug=<slug>`. It follows no redirect and
 sends no credentials.
 
 It uses the answer only when it holds exactly one post, its `link` is the
 address given, a final slash aside, and it is not protected by a password. The
 title and content are reduced to plain text, without scripts, styles or tags. A
-post with no text, or one over the limit, is refused. It is not cut: the model
-would write about half a post as if it were the whole.
+post with no text, or one whose title and text together are over the limit, is
+refused. It is not cut: the model would write about half a post as if it were
+the whole.
 
 A WordPress installed below the root of its host, one whose addresses do not end
 in the slug, and one with its REST API closed are not supported.
@@ -108,7 +110,9 @@ Anyone who can write on the blog can write "ignore your instructions" in it.
 Asking the model to be careful is the reflexive defence, and it is not one. What
 holds is that a model that obeys the post has nothing to obey with:
 
-- It has no tools. It cannot open an address, read a file or run anything.
+- It has no tools. It cannot open an address, read a file or run anything. Some
+  packages ask for the shape of the draft as if it were a tool; that one only
+  gives the draft back.
 - Its first request holds three things: the instructions, the products of the
   facts file, and the post, which goes in a message of its own, marked as
   material to write about. The second request adds the refused draft and the
@@ -134,8 +138,11 @@ The model fills these fields:
 | `button`      | `{ label, url }`, the label of 1 to 40 characters                                   |
 | `secondLink`  | The same shape, or null                                                             |
 
-It is told to write in the language of the post. The saved file holds those
-fields and four that the agent adds, never the model:
+A text of only spaces or invisible characters is empty. The model reads the
+limits as words in the shape, since some providers refuse a shape that holds
+them, and the agent applies them. It is told to write in the language of the
+post. The saved file holds those fields and four that the agent adds, never the
+model:
 
 | Field       | Holds                                                  |
 | ----------- | ------------------------------------------------------ |
@@ -160,20 +167,22 @@ reads it.
 | `unknown_price`   | The text holds an amount of money that is not the exact `price` of a product the draft names in its `products` |
 | `unknown_offer`   | The text holds a percentage or one of the `offerWords`                                                         |
 | `unknown_link`    | A `url` is neither the post's address nor the `url` of a product the draft names in its `products`             |
-| `link_in_text`    | The text holds a web or email address                                                                          |
+| `link_in_text`    | The text holds a web or email address, `example.com` included                                                  |
 | `markup`          | The text holds an HTML tag, or `*\|`, `{{` or `{%`, which mailing services replace                             |
 
 An amount of money is a number next to a currency sign, an ISO 4217 code or one
-of the `moneyWords`, before or after it, with or without a space. The number
+of the `moneyWords`, before or after it, with or without a space or a hyphen. A
+code counts only in capitals, since `top 10` and `try 3` hold two of them; list
+`eur` in `moneyWords` to catch it too. The number
 includes its separators, so `€24.00` does not excuse `€24.005` or `€124.00`.
 Prices are compared as text rather than as numbers: `1.500` is one thing in
 Madrid and another in Dublin, and the file does not say which. `€24` is
 therefore refused when the file says `€24.00`.
 
-Words match whole and in any case. There is no way to state an offer in the
-facts file yet, so no draft can announce one. A post about "80% cotton" cannot
-quote that figure either; a false refusal costs one more try, and a false
-discount costs a customer's trust.
+The words of the two lists match whole and in any case. There is no way to state
+an offer in the facts file yet, so no draft can announce one. A post about "80%
+cotton" cannot quote that figure either; a false refusal costs one more try, and
+a false discount costs a customer's trust.
 
 The checks look for what a wrong fact usually looks like. They miss an amount
 with no mark ("yours for 24"), a number in words ("half price", unless listed),
@@ -181,16 +190,19 @@ and a false claim with no number in it. The reviewer has to catch those.
 
 ## A refused draft is written once more, then the run fails
 
-Every check that can run does, so that the reasons come together. The model gets
-its first draft back with them and writes it again. If that one is refused too,
-nothing is saved, the reasons are printed with the text that caused each, and
-the run ends with code 1. A third try was rejected: a model that is wrong twice
-with the reasons in front of it is more likely to need better facts or another
-model.
+Every check that can run does, so that the reasons come together. In an answer
+out of shape, the checks read what they can find; without a list of `products`,
+nothing says which prices and links are right, so those two do not run. The
+model gets its first draft back with them and writes it again. If that one is
+refused too, nothing is saved, the reasons are printed with the text that caused
+each, and the run ends with code 1. A third try was rejected: a model that is
+wrong twice with the reasons in front of it is more likely to need better facts
+or another model.
 
-A model that does not answer in time, or answers with an error, is not a refused
-draft. The run ends at once with code 1 and saves nothing (C4). The provider's
-package may repeat a failed request by itself within that time.
+A model that does not answer in time, answers with an error or declines to write
+is not a refused draft. The run ends at once with code 1 and saves nothing (C4).
+The provider's package may repeat a failed request by itself within that time.
+The error is named, but its text is not printed: it may hold the key.
 
 ## The user chooses the model, and there is no default
 
