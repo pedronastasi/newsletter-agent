@@ -17,11 +17,11 @@ jobs:
   # Typecheck, lint, format, tests, build, spec metadata, Renovate config,
   # secrets, Semgrep and CodeQL: https://github.com/pedronastasi/dev-standards
   standard:
-    uses: pedronastasi/dev-standards/.github/workflows/python-ci.yml@930070d25433689adf80f71baec5e81e744397cc # main, 2026-12-30
+    uses: pedronastasi/dev-standards/.github/workflows/python-ci.yml@72668dc6ea055585a868df14165ad330cd20218a # v0.12.1
     permissions: { contents: read, security-events: write }
     with:
       python-versions: '["3.13", "3.14"]'
       # The same commit as `uses:`; change both together.
-      standards-ref: 930070d25433689adf80f71baec5e81e744397cc
+      standards-ref: 72668dc6ea055585a868df14165ad330cd20218a
 
   # Checks only this repository has go here as extra jobs.
