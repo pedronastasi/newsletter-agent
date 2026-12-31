@@ -35,6 +35,10 @@ newsletter-agent rewrites --backend https://api.example.com \
   --facts facts.json --state rewrites.json --model <provider>:<model>
 ```
 
+`--facts` and `--state` are required. `--model` follows spec 001: a provider and
+a model, or `NEWSLETTER_AGENT_MODEL` without it, with no default. The backend's
+address and token are described below.
+
 A process that stays running was rejected: it needs restarts and health checks,
 and a timer already does the waiting.
 
@@ -249,6 +253,28 @@ writing it again.
 A draft the agent refuses is written once more, as in spec 001. The backend
 hears nothing of it, so it uses up none of the rewrite's two tries.
 
+## A submission is the whole email, never a change to it
+
+```jsonc
+// Invented. The body of `POST /api/newsletter-agent/drafts`.
+{
+  "source": { "kind": "rewrite", "id": 4 },
+  "reason": "Shorter, and it announces the 20% off",
+  "courseKeys": ["glazing"],
+  "subject": "Glaze at home, 20% off",
+  "previewText": "Until Friday",
+  "heading": "Your first glaze",
+  "paragraphs": ["…"],
+  "button": { "label": "Read it", "url": "https://blog.example.com/glaze/" },
+}
+```
+
+The `id` is that of the rewrite. The other fields are those of `content`, beside
+`source` and not inside anything, and `secondLink` is there only when the email
+has one. All of them are sent, changed or not. The backend refuses a field it
+does not know, so the agent adds none: not the model's name, nor the number of
+attempts.
+
 ## Each answer of the backend has one meaning
 
 An error has the body `{ "error": { "code", "message", "reasons" } }`, where
@@ -338,8 +364,8 @@ Tests cite these items as `(specs/003 Vn)`. The model and the backend are
 doubles, and every text is invented and in English.
 
 1. **V1** — Two open rewrites, listed with the higher `id` first, are both
-   submitted, the lowest `id` first, each with `source` as `rewrite` and its id,
-   and every field of the shape. Their ids are alone on standard output, and the
+   submitted, the lowest `id` first, each with the body shown in § A submission
+   is the whole email, never a change to it, and no other field. Their ids are alone on standard output, and the
    code is 0. With none open, the model is not called and the code is 0.
 2. **V2** — The context is read before each submission is written. A rewrite
    that is gone from it by then is not written, and a price that changed between
@@ -347,8 +373,9 @@ doubles, and every text is invented and in English.
 3. **V3** — A second run with the same state file, while the first is under way,
    makes no request and ends with code 0. After the first is killed, another run
    works.
-4. **V4** — A backend address with each fault, a token missing or of 31
-   characters, a facts file with each broken rule, `products` included, and a
+4. **V4** — No backend address or one with each fault, no `--facts`, no
+   `--state`, no model, one with no provider or whose package is missing, no
+   token or one of 31 characters, a facts file with each broken rule, `products` included, and a
    state file that is malformed, unwritable or of another backend each end with
    code 2 and no request.
 5. **V5** — The token is only in the header of requests to the backend's host.
