@@ -261,11 +261,17 @@ alone is enough for a 201 and a 400.
 | --------------------------------------------------- | ----------------------------------------------------------------------------- |
 | 201                                                 | Prints the id. The rewrite is answered                                        |
 | 422 `draft_refused`, the rewrite's first            | Writes it again in the same run, as below                                     |
-| 422 `draft_refused`, its second                     | Reports the reasons. The backend has returned the old text to staff           |
+| 422 `draft_refused`, its second                     | Reports the reasons. The backend has closed the rewrite, as below             |
 | 409 `already_drafted`                               | Drops it: staff took it back, or it is already answered. This is no failure   |
 | 400                                                 | Gives it up, as the next section says: the two projects disagree on the shape |
 | 404 `unknown_request`                               | Reports it as not answered, and goes on                                       |
 | Anything else: 401, 429, 503, a redirect, no answer | Ends the run with code 1. The other rewrites would meet the same              |
+
+The backend counts refusals, whichever run they happened in. A 422 is the first
+when the rewrite had no `reasons` in the context read before it, and the second
+when it had some. At the second the backend closes the rewrite and returns the
+old text to staff, so it is in no later context and no run submits it a third
+time. It needs no place in the state file.
 
 After a first 422, the agent reads the context again. If the rewrite is no
 longer open there, it is dropped. Otherwise the model gets the first request
@@ -274,8 +280,8 @@ Waiting for the next run was rejected, because the refused text is known only to
 this one. A rewrite refused in an earlier run is written with its `reasons`
 alone, and submitted once.
 
-At the most, then, the model writes one rewrite four times: twice for each of
-two submissions.
+At the most, then, the model writes one rewrite four times in one run: twice for
+each of two submissions.
 
 **A submission with no answer is not sent again.** Repeating a request that
 timed out is the usual reflex. Here the first may have arrived and been refused,
@@ -283,8 +289,11 @@ and the repeat would use up the last try. The next run reads in the context what
 became of it: gone, open with its reasons, or open as before.
 
 A context that answers anything but 200 ends the run with code 1. While the
-backend cannot read its prices it answers 503 there too, so an outage costs no
-calls to the model.
+backend cannot read its prices it answers 503 there too, so that outage costs no
+calls to the model. One that only the submission meets, such as a linked page
+that does not answer, does cost them: the text is lost, and each run writes it
+again until the page is back. Keeping the text for later was rejected, since a
+price may change meanwhile and the file would hold what staff wrote.
 
 ## A rewrite the agent cannot write is given up and skipped
 
@@ -370,9 +379,9 @@ doubles, and every text is invented and in English.
 13. **V13** — A draft the agent refuses is not submitted, and a good second one
     is. After a first 422, the model gets the refused text and the reasons, and
     a good draft is submitted in the same run. After a second there is no third,
-    the run goes on, and the code is 1. A rewrite that starts with `reasons` is
-    submitted once. The model is never asked more than four times for one
-    rewrite.
+    the run goes on, the code is 1 and the state file is unchanged. A rewrite
+    that starts with `reasons` is submitted once, and a 422 to it is its second.
+    The model is never asked more than four times for one rewrite in one run.
 14. **V14** — A 409 leaves the code 0, and a 404 makes it 1; both go on to the
     next rewrite. A 401, a 429, a 503, a redirect, a timeout, and a 422 with no
     `reasons` or another code make no other request, give nothing up, and end
