@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 (2026-12-31)
+
+## What's Changed
+* feat: answer the rewrites staff ask for at the backend (spec 003) by @pedronastasi in https://github.com/pedronastasi/newsletter-agent/pull/17
+
+
+**Full Changelog**: https://github.com/pedronastasi/newsletter-agent/compare/v0.2.3...v0.3.0
+
 ## 0.2.3 (2026-12-31)
 
 ## What's Changed
