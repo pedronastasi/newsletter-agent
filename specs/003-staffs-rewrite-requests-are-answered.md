@@ -124,6 +124,9 @@ approve it or not. The agent has no request that approves, schedules or sends.
 }
 ```
 
+- **`id`** is a whole number that grows with each request, so the oldest open
+  rewrite is the one with the lowest `id`. The agent goes by that and not by the
+  order of the list, which the backend does not promise.
 - **`content`** is the text to change. `secondLink` is absent when it has none.
 - **`request`** is what staff first asked for, when the draft began that way:
   `id`, `about`, `postUrl`, `courseKey` and `note`, the last three of which may
@@ -306,10 +309,10 @@ Losing the file costs one more try of each rewrite in it.
 Tests cite these items as `(specs/003 Vn)`. The model and the backend are
 doubles, and every text is invented and in English.
 
-1. **V1** — Two open rewrites are both submitted, oldest first, each with
-   `source` as `rewrite` and its id, and every field of the shape. Their ids are
-   alone on standard output, and the code is 0. With none open, the model is not
-   called and the code is 0.
+1. **V1** — Two open rewrites, listed with the higher `id` first, are both
+   submitted, the lowest `id` first, each with `source` as `rewrite` and its id,
+   and every field of the shape. Their ids are alone on standard output, and the
+   code is 0. With none open, the model is not called and the code is 0.
 2. **V2** — The context is read before each submission is written. A rewrite
    that is gone from it by then is not written, and a price that changed between
    two rewrites is the new one in the second.
