@@ -53,6 +53,11 @@ model is still writing, and two answers to one rewrite could use up both its
 tries. The second run makes no request, says why and ends with code 0. The lock
 ends with the process that holds it, so a run that is killed blocks nobody.
 
+It is held on a file of its own beside the state file, here
+`rewrites.json.lock`, which is empty and never replaced or deleted. A lock on
+the state file itself would be lost the first time that file is replaced whole,
+and a second run could then start.
+
 | Exit code | Meaning                                                                                             |
 | --------- | --------------------------------------------------------------------------------------------------- |
 | 0         | Every open rewrite was answered, dropped or skipped, or there was none, or another run is under way |
@@ -365,19 +370,22 @@ doubles, and every text is invented and in English.
 
 1. **V1** — Two open rewrites, listed with the higher `id` first, are both
    submitted, the lowest `id` first, each with the body shown in § A submission
-   is the whole email, never a change to it, and no other field. Their ids are alone on standard output, and the
-   code is 0. With none open, the model is not called and the code is 0.
+   is the whole email, never a change to it, and no other field. Their ids are
+   alone on standard output, and the code is 0. With none open, the model is not
+   called and the code is 0. The backend and the model named by their variables
+   give the same as by their options.
 2. **V2** — The context is read before each submission is written. A rewrite
    that is gone from it by then is not written, and a price that changed between
    two rewrites is the new one in the second.
 3. **V3** — A second run with the same state file, while the first is under way,
-   makes no request and ends with code 0. After the first is killed, another run
+   makes no request and ends with code 0, also once the first has given a
+   rewrite up and replaced the state file. After the first is killed, another run
    works.
 4. **V4** — No backend address or one with each fault, no `--facts`, no
    `--state`, no model, one with no provider or whose package is missing, no
-   token or one of 31 characters, a facts file with each broken rule, `products` included, and a
-   state file that is malformed, unwritable or of another backend each end with
-   code 2 and no request.
+   token or one of 31 characters, a facts file with each broken rule, `products`
+   included, and a state file that is malformed, unwritable or of another backend
+   each end with code 2 and no request.
 5. **V5** — The token is only in the header of requests to the backend's host.
    It is in no message, output or file, and a redirect is not followed.
 6. **V6** — With marked words in the text, the instructions, the note and the
@@ -400,7 +408,11 @@ doubles, and every text is invented and in English.
 11. **V11** — A link of the current text, one in staff's words and the `postUrl`
     are accepted on one of the `sites` and refused on any other host. So is the
     page of a course the draft names, and not that of one it does not.
-12. **V12** — A key named twice, an address of 2,001 characters and a line break
+12. **V12** — A key that is not in `courses` is refused as `unknown_product`, a
+    web address in the text as `link_in_text`, also when staff's words hold it,
+    and an HTML tag as `markup`. When the agent gives the rewrite up for them,
+    standard error names each reason and its field, and for a refusal by the
+    backend each reason. A key named twice, an address of 2,001 characters and a line break
     in a subject are refused before submitting. A line break in `reason` is not.
     A null `secondLink` is absent from what is submitted.
 13. **V13** — A draft the agent refuses is not submitted, and a good second one
