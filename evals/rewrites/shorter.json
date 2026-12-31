@@ -1,0 +1,57 @@
+{
+  "rewrites": [
+    {
+      "id": 1,
+      "instructions": "Too long. Make it about half as long and keep the tip about the sponge.",
+      "content": {
+        "reason": "The post answers a question we hear often",
+        "courseKeys": [
+          "glazing"
+        ],
+        "subject": "Why your glaze crawls",
+        "previewText": "And what to do before the next firing",
+        "heading": "When the glaze pulls away",
+        "paragraphs": [
+          "You open the kiln shelf and there it is: a bare patch where the glaze pulled back.",
+          "Most of the time the cause is dust. A pot that waited on a shelf for a month holds enough of it to push the glaze away.",
+          "Wipe every pot with a damp sponge the day before you glaze it, and let it dry completely before you begin.",
+          "In Glazing for Beginners we practise this from the first lesson, pot by pot."
+        ],
+        "button": {
+          "label": "Read the post",
+          "url": "https://blog.example.com/why-glazes-crawl/"
+        },
+        "secondLink": {
+          "label": "See the course",
+          "url": "https://shop.example.com/glazing/"
+        }
+      },
+      "request": null,
+      "reasons": []
+    }
+  ],
+  "courses": [
+    {
+      "key": "glazing",
+      "name": "Glazing for Beginners",
+      "products": [
+        {
+          "modality": "online",
+          "price": "1024.00",
+          "url": "https://shop.example.com/glazing/"
+        }
+      ]
+    },
+    {
+      "key": "throwing",
+      "name": "First Steps at the Wheel",
+      "products": [
+        {
+          "modality": "online",
+          "price": "80.00",
+          "url": "https://shop.example.com/throwing/"
+        }
+      ]
+    }
+  ]
+}

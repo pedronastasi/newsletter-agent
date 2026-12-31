@@ -4,7 +4,8 @@
 
 An agent that reads a blog post and a file of facts, writes a newsletter email
 and checks it against those facts. It proposes and never sends. Python, with
-LangChain and LangGraph. This repository is public and holds invented examples
+LangChain and LangGraph. It also answers the rewrites that staff ask for in an
+approval service. This repository is public and holds invented examples
 only.
 
 ## Commands
@@ -17,18 +18,25 @@ only.
 | `uv run ruff format --check` | Formatting; `uv run ruff format` applies         |
 | `uv run pytest`              | Tests                                            |
 | `uv build`                   | Build the package into `dist/`                   |
-| `uv run python -m evals …`   | Try a real model on `evals/posts/`; costs money  |
+| `uv run python -m evals …`   | Try a real model on `evals/`; costs money        |
 
 ## Architecture
 
-- `cli.py` runs the steps of spec 001 in order and turns errors into exit codes.
+- `cli.py` runs the steps of `draft` (spec 001) in order, sets up `rewrites`
+  (spec 003), and turns errors into exit codes.
 - `facts.py`, `post.py`, `draft.py`, `checks.py`, `prompt.py` and `store.py` are
   plain Python and Pydantic. Only `model.py`, which asks for one answer, and
   `flow.py`, the graph of writing, checking and writing again, import LangChain or
-  LangGraph (ADR-0001).
+  LangGraph (ADR-0001). `rewriter.py` says what a rewrite is asked with, and its rules.
+- `backend.py` is the one connection to the approval service, for any kind of
+  draft; the token stays in it. `context.py` checks what it answers.
+- `rewrites.py` answers every open rewrite, `state.py` remembers those given up
+  and locks out a second run, and `staffs_words.py` works out what staff's words
+  let a rewrite state. `checks.py` holds the checks of both commands.
 - `deadline.py` limits the wait for the blog and the model, retries included.
 - `tests/conftest.py` replaces both with doubles and fails a test that connects.
-- `evals/` calls a real model with invented posts. Only a person runs it.
+- `evals/` calls a real model with invented posts and rewrites. Only a person
+  runs it.
 
 ## Conventions
 

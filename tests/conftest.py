@@ -8,7 +8,9 @@ from pathlib import Path
 
 import httpx
 import pytest
+import rewrite_doubles
 from doubles import FACTS, Agent, Blog, FakeModel
+from rewrite_doubles import BACKEND, TOKEN, FakeBackend, RewriteAgent
 
 from newsletter_agent import model
 
@@ -65,3 +67,25 @@ def agent(
     facts = tmp_path / "facts-file.json"
     facts.write_text(json.dumps(FACTS), encoding="utf-8")
     return Agent(blog=blog, model=writer, facts=facts, out=tmp_path / "saved-here", capsys=capsys)
+
+
+@pytest.fixture
+def rewrite_agent(
+    writer: FakeModel,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> RewriteAgent:
+    """The command with one open rewrite, a good model and no state file yet."""
+    backend = FakeBackend()
+
+    def answer(_: httpx.HTTPTransport, request: httpx.Request) -> httpx.Response:
+        assert request.url.host == httpx.URL(BACKEND).host
+        return backend.answer(request)
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", answer)
+    monkeypatch.setenv("NEWSLETTER_AGENT_TOKEN", TOKEN)
+    writer.replies = [rewrite_doubles.REWRITTEN]
+    facts = tmp_path / "facts-file.json"
+    facts.write_text(json.dumps(rewrite_doubles.FACTS), encoding="utf-8")
+    return RewriteAgent(backend, writer, facts, tmp_path / "rewrites.json", capsys)

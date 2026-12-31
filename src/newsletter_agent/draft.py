@@ -1,8 +1,9 @@
 """The fixed shape of a draft, which has no place for HTML."""
 
+import unicodedata
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
 from newsletter_agent.text import not_blank
@@ -14,30 +15,89 @@ class _Shape(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, extra="forbid", frozen=True, strict=True)
 
 
+# The rules that every kind of email shares.
+Reason = Annotated[Words, Field(max_length=500)]
+Subject = Annotated[Words, Field(max_length=80, description="The subject of the email.")]
+PreviewText = Annotated[
+    Words, Field(max_length=150, description="The line an inbox shows after the subject.")
+]
+Heading = Annotated[Words, Field(max_length=80, description="The heading of the email.")]
+Paragraph = Annotated[Words, Field(max_length=600)]
+Label = Annotated[Words, Field(max_length=40, description="What the reader sees.")]
+
+
+def _on_one_line(value: str) -> str:
+    # A lone surrogate cannot be sent at all.
+    if any(unicodedata.category(character) in ("Cc", "Cs") for character in value):
+        raise ValueError("must have no line break or control character")
+    return value
+
+
+def _plain_lines(value: str) -> str:
+    _on_one_line(value.replace("\n", ""))
+    return value
+
+
+_OneLine = AfterValidator(_on_one_line)
+
+
 class Link(_Shape):
-    label: Words = Field(max_length=40, description="What the reader sees.")
+    label: Label
     url: str = Field(description="The post's address or the url of a product in `products`.")
 
 
 class Draft(_Shape):
     """What the model writes."""
 
-    reason: Words = Field(
-        max_length=500, description="Why this email is worth sending, for its reviewer."
-    )
+    reason: Reason = Field(description="Why this email is worth sending, for its reviewer.")
     products: list[str] = Field(
         max_length=3, description="The keys of the products the email promotes; may be empty."
     )
-    subject: Words = Field(max_length=80, description="The subject of the email.")
-    preview_text: Words = Field(
-        max_length=150, description="The line an inbox shows after the subject."
-    )
-    heading: Words = Field(max_length=80, description="The heading of the email.")
-    paragraphs: list[Annotated[Words, Field(max_length=600)]] = Field(
+    subject: Subject
+    preview_text: PreviewText
+    heading: Heading
+    paragraphs: list[Paragraph] = Field(
         min_length=1, max_length=8, description="The body, one plain paragraph per item."
     )
     button: Link = Field(description="The main link.")
     second_link: Link | None = Field(description="Another link, or null.")
+
+
+class CourseLink(_Shape):
+    label: Annotated[Label, _OneLine]
+    url: Annotated[str, _OneLine] = Field(
+        max_length=2000, description="One of the links the rules allow, copied exactly."
+    )
+
+
+class RewrittenDraft(_Shape):
+    """What the model writes when staff asked for a change; the backend's shape."""
+
+    reason: Annotated[Reason, AfterValidator(_plain_lines)] = Field(
+        description="What changed and what could not be done, for the staff who asked."
+    )
+    course_keys: list[str] = Field(
+        max_length=3, description="The keys of the courses the email promotes, each once."
+    )
+    subject: Annotated[Subject, _OneLine]
+    preview_text: Annotated[PreviewText, _OneLine]
+    heading: Annotated[Heading, _OneLine]
+    paragraphs: list[Annotated[Paragraph, _OneLine]] = Field(
+        min_length=1, max_length=8, description="The body, one plain paragraph per item."
+    )
+    button: CourseLink = Field(description="The main link.")
+    second_link: CourseLink | None = Field(description="Another link, or null.")
+
+    @field_validator("course_keys")
+    @classmethod
+    def _each_course_once(cls, keys: list[str]) -> list[str]:
+        if len(set(keys)) < len(keys):
+            raise ValueError("must name each course once")
+        return keys
+
+    def content(self) -> dict[str, Any]:
+        """The fields as the backend takes them: no second link rather than a null one."""
+        return self.model_dump(by_alias=True, exclude_none=True)
 
 
 # The agent's own fields are filled in by their Python names.
@@ -93,8 +153,8 @@ def _simplified(node: dict[str, Any], definitions: dict[str, Any]) -> dict[str, 
     return simple
 
 
-def shape_for_the_model() -> dict[str, Any]:
+def shape_for_the_model(draft: type[BaseModel] = Draft) -> dict[str, Any]:
     """The draft's JSON schema, in the parts every provider accepts."""
-    schema = Draft.model_json_schema(by_alias=True)
+    schema = draft.model_json_schema(by_alias=True)
     simple = _simplified(schema, schema["$defs"])
     return {**simple, "title": "newsletter_draft", "description": "The newsletter email."}

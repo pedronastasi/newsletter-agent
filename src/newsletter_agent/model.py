@@ -3,6 +3,7 @@
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from langchain.chat_models import init_chat_model
 from langchain_core.exceptions import ModelRefusalError
@@ -10,10 +11,13 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 
 from newsletter_agent.deadline import OverdueError, within
-from newsletter_agent.draft import shape_for_the_model
-from newsletter_agent.errors import RunError, UsageError
+from newsletter_agent.errors import DeclinedError, RunError, UsageError
 
 MODEL_SECONDS = 120.0
+
+
+# So that only this module and `flow.py` need LangChain (ADR-0001).
+type Model = BaseChatModel
 
 
 @dataclass(frozen=True)
@@ -50,7 +54,7 @@ def _as_text(raw: object) -> str:
     return "\n".join(filter(None, written)) or "(nothing)"
 
 
-def ask(model: BaseChatModel, messages: Sequence[BaseMessage]) -> Answer:
+def ask(model: BaseChatModel, messages: Sequence[BaseMessage], shape: dict[str, Any]) -> Answer:
     """One request for a draft. Raises when there is no answer to check."""
     # The provider's own feature where the model has one. A package may otherwise
     # offer the shape as a tool that the model is free to ignore.
@@ -58,7 +62,7 @@ def ask(model: BaseChatModel, messages: Sequence[BaseMessage]) -> Answer:
     how = {"method": "json_schema"} if native else {}
     try:
         # The parsed answer is not trusted: it is checked like any other input.
-        writer = model.with_structured_output(shape_for_the_model(), include_raw=True, **how)
+        writer = model.with_structured_output(shape, include_raw=True, **how)
     except Exception as error:
         raise RunError("The model does not support structured output.") from error
     try:
@@ -66,11 +70,13 @@ def ask(model: BaseChatModel, messages: Sequence[BaseMessage]) -> Answer:
     except OverdueError as error:
         raise RunError(f"The model did not answer within {MODEL_SECONDS:g} seconds.") from error
     except Exception as error:
-        raise RunError(f"The model answered with an error ({type(error).__name__}).") from error
+        # Some packages raise a refusal, and others return it, as below.
+        kind = DeclinedError if isinstance(error, ModelRefusalError) else RunError
+        raise kind(f"The model answered with an error ({type(error).__name__}).") from error
     if not isinstance(result, dict):
         raise RunError("The model's package did not return an answer LangChain describes.")
     if isinstance(result.get("parsing_error"), ModelRefusalError):
-        raise RunError("The model declined to write about this post.")
+        raise DeclinedError("The model declined to write about this post.")
     parsed = result.get("parsed")
     if parsed is None:
         text = _as_text(result.get("raw"))

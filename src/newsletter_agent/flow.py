@@ -1,15 +1,17 @@
 """Write, check, and write once more or stop: the graph LangGraph runs."""
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, convert_to_messages
 from langgraph.graph import END, START, StateGraph
+from pydantic import BaseModel
 
 from newsletter_agent import prompt
 from newsletter_agent.checks import Refusal, check
-from newsletter_agent.draft import Draft
+from newsletter_agent.draft import Draft, shape_for_the_model
 from newsletter_agent.errors import RunError
 from newsletter_agent.facts import Facts
 from newsletter_agent.model import Answer, ask
@@ -17,46 +19,70 @@ from newsletter_agent.post import Post
 
 MOST_ATTEMPTS = 2
 
+# Who says it, and what.
+type Message = tuple[Literal["system", "human", "ai"], str]
+
 
 @dataclass(frozen=True)
-class CheckedDraft:
-    draft: Draft
+class CheckedDraft[D: BaseModel]:
+    draft: D
     attempts: int
+
+
+class RefusedError(RunError):
+    """Every draft the model wrote was refused."""
+
+    def __init__(self, attempts: int, refusals: Sequence[Refusal]) -> None:
+        reasons = "".join(f"\n- {refusal}" for refusal in refusals)
+        super().__init__(f"The model's draft was refused {attempts} times:{reasons}")
+        self.refusals = tuple(refusals)
 
 
 class _State(TypedDict):
     attempts: int
     answer: Answer | None
-    draft: Draft | None
+    draft: BaseModel | None
     refusals: list[Refusal]
 
 
 class _Change(TypedDict, total=False):
     attempts: int
     answer: Answer
-    draft: Draft
+    draft: BaseModel
     refusals: list[Refusal]
 
 
-def write_checked_draft(model: BaseChatModel, facts: Facts, post: Post) -> CheckedDraft:
-    """A draft that passed every check, or an error that says why there is none."""
+def write_checked_draft(model: BaseChatModel, facts: Facts, post: Post) -> CheckedDraft[Draft]:
+    """A draft about the post that passed every check, or an error that says why not."""
+    request: list[Message] = [
+        ("system", prompt.instructions(facts)),
+        ("human", prompt.material(post)),
+    ]
+    return write_checked(model, request, Draft, lambda answer: check(answer, facts, post.url))
+
+
+def write_checked[D: BaseModel](
+    model: BaseChatModel,
+    request: Sequence[Message],
+    shape: type[D],
+    check_draft: Callable[[object], D | list[Refusal]],
+) -> CheckedDraft[D]:
+    """Ask for a draft in that shape, and once more with the reasons when it is refused."""
 
     def write(state: _State) -> _Change:
-        messages: list[BaseMessage] = [
-            SystemMessage(prompt.instructions(facts)),
-            HumanMessage(prompt.material(post)),
-        ]
+        messages = convert_to_messages(request)
         if state["answer"] is not None:
             messages += [
                 AIMessage(state["answer"].text),
                 HumanMessage(prompt.correction(state["refusals"])),
             ]
-        return {"answer": ask(model, messages), "attempts": state["attempts"] + 1}
+        answer = ask(model, messages, shape_for_the_model(shape))
+        return {"answer": answer, "attempts": state["attempts"] + 1}
 
     def check_answer(state: _State) -> _Change:
         answer = state["answer"]
-        result = check(answer.content if answer else None, facts, post.url)
-        return {"draft": result} if isinstance(result, Draft) else {"refusals": result}
+        result = check_draft(answer.content if answer else None)
+        return {"refusals": result} if isinstance(result, list) else {"draft": result}
 
     def next_step(state: _State) -> str:
         if state["draft"] is None and state["attempts"] < MOST_ATTEMPTS:
@@ -72,7 +98,7 @@ def write_checked_draft(model: BaseChatModel, facts: Facts, post: Post) -> Check
 
     nothing_yet: _State = {"attempts": 0, "answer": None, "draft": None, "refusals": []}
     end = graph.compile().invoke(nothing_yet)
-    if end["draft"] is None:
-        reasons = "".join(f"\n- {refusal}" for refusal in end["refusals"])
-        raise RunError(f"The model's draft was refused {end['attempts']} times:{reasons}")
-    return CheckedDraft(draft=end["draft"], attempts=end["attempts"])
+    draft = end["draft"]
+    if not isinstance(draft, shape):
+        raise RefusedError(end["attempts"], end["refusals"])
+    return CheckedDraft(draft=draft, attempts=end["attempts"])

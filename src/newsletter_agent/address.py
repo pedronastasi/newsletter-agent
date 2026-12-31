@@ -1,6 +1,14 @@
 """Reads the web addresses the agent accepts."""
 
+import re
 from urllib.parse import urlsplit
+
+_LABEL = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
+_HOST_NAME = re.compile(rf"{_LABEL}(\.{_LABEL})*")
+
+
+def is_host_name(value: str) -> bool:
+    return len(value) <= 253 and _HOST_NAME.fullmatch(value) is not None
 
 
 def https_host(url: str) -> str | None:

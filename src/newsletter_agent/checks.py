@@ -8,9 +8,10 @@ import re
 import unicodedata
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Literal
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from newsletter_agent.draft import Draft
 from newsletter_agent.errors import broken_rules
@@ -69,6 +70,9 @@ _GAP = rf"[\s{_DASHES}]{{0,3}}"
 _PERCENT = r"[%\uff05\ufe6a\u066a\u2030]"
 _PERCENTAGE = re.compile(rf"\d\s?{_PERCENT}|{_PERCENT}\s?\d")
 # "glaze.Then" is a missing space, so the end of a host name is in one case.
+_STATED_PERCENTAGE = re.compile(
+    rf"(?P<before>{_NUMBER})\s?{_PERCENT}|{_PERCENT}\s?(?P<after>{_NUMBER})"
+)
 _HOST_END = r"\.(?:[a-z]{2,24}|[A-Z]{2,24})(?!\w)"
 _ADDRESS = re.compile(
     r"\w://|\b(?i:www)\.|\w@\w[\w-]*\.\w"
@@ -101,6 +105,38 @@ def _amounts(money_words: Sequence[str]) -> list[re.Pattern[str]]:
     ]
 
 
+def amounts_in(text: str, money_words: Sequence[str]) -> list[str]:
+    """Every amount of money in the text, as it is written there."""
+    seen = readable(text)
+    return [found.group() for pattern in _amounts(money_words) for found in pattern.finditer(seen)]
+
+
+@dataclass(frozen=True)
+class Percentage:
+    """A percentage as a number, or None when its separators can be read two ways."""
+
+    value: Decimal | None
+    start: int
+    end: int
+
+
+def percentages_in(text: str) -> Iterator[Percentage]:
+    for match in _STATED_PERCENTAGE.finditer(readable(text)):
+        number = match["before"] or match["after"]
+        value = None
+        if re.fullmatch(r"\d+(?:[.,]\d{1,2})?", number):
+            value = Decimal(number.replace(",", "."))
+            if "\u2030" in match.group():
+                value /= 10
+        yield Percentage(value, *match.span())
+
+
+def offer_words_in(text: str, offer_words: Sequence[str]) -> list[str]:
+    """Those of the listed words that the text holds."""
+    seen = readable(text)
+    return [word for word in offer_words if re.search(_whole(word), seen, re.IGNORECASE)]
+
+
 def _spans_of(prices: Sequence[str], text: str) -> list[tuple[int, int]]:
     """Where the text holds one of the prices, and not the end of a longer number."""
     spans = []
@@ -110,9 +146,9 @@ def _spans_of(prices: Sequence[str], text: str) -> list[tuple[int, int]]:
     return spans
 
 
-def _wrong_amounts(text: str, prices: Sequence[str], facts: Facts) -> Iterator[str]:
+def _wrong_amounts(text: str, prices: Sequence[str], money_words: Sequence[str]) -> Iterator[str]:
     allowed = _spans_of(prices, text)
-    for pattern in _amounts(facts.money_words):
+    for pattern in _amounts(money_words):
         for match in pattern.finditer(text):
             if not any(start <= match.start() and match.end() <= end for start, end in allowed):
                 yield match.group()
@@ -127,6 +163,36 @@ def _around(match: re.Match[str]) -> str:
 
 
 @dataclass(frozen=True)
+class Item:
+    """A product or a course that a draft may promote."""
+
+    key: str
+    prices: tuple[str, ...]
+    links: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Rules[D: BaseModel]:
+    """What one draft may state. The prices and links of an item need its key named."""
+
+    shape: type[D]
+    # The field of the shape that names the items.
+    keys_field: str
+    items: Sequence[Item]
+    money_words: Sequence[str]
+    offer_words: Sequence[str]
+    # What the draft may state whatever it promotes.
+    links: Sequence[str] = ()
+    prices: Sequence[str] = ()
+    percentages: frozenset[Decimal] = frozenset()
+    # Why each of these is refused, in words for the model.
+    unknown_item: str = ""
+    unknown_price: str = ""
+    unknown_offer: str = ""
+    unknown_link: str = ""
+
+
+@dataclass(frozen=True)
 class _Parts:
     """What can be read of an answer, even one that breaks a rule of the shape."""
 
@@ -135,10 +201,10 @@ class _Parts:
     urls: list[tuple[str, str]]
 
 
-def _parts(answer: object) -> _Parts:
+def _parts(answer: object, keys_field: str) -> _Parts:
     if not isinstance(answer, Mapping):
         return _Parts(None, [], [])
-    products = answer.get("products")
+    products = answer.get(keys_field)
     keys = [key for key in products if isinstance(key, str)] if isinstance(products, list) else None
     found: list[tuple[str, object]] = [
         (field, answer.get(field)) for field in ("subject", "previewText", "heading")
@@ -160,18 +226,37 @@ def _parts(answer: object) -> _Parts:
 
 
 def check(answer: object, facts: Facts, post_url: str) -> Draft | list[Refusal]:
+    """A draft about a post, against the facts file."""
+    return check_against(
+        Rules(
+            shape=Draft,
+            keys_field="products",
+            items=[Item(it.key, (it.price,), (it.url,)) for it in facts.products],
+            money_words=facts.money_words,
+            offer_words=facts.offer_words,
+            links=(post_url,),
+            unknown_item="not a key in the facts",
+            unknown_price="not the exact price of a product in `products`",
+            unknown_offer="no offer may be announced",
+            unknown_link="neither the post's address nor the url of a product in `products`",
+        ),
+        answer,
+    )
+
+
+def check_against[D: BaseModel](rules: Rules[D], answer: object) -> D | list[Refusal]:
     """The draft when nothing is wrong with it, or every reason to refuse it."""
     refusals: list[Refusal] = []
-    draft: Draft | None = None
+    draft: D | None = None
     try:
-        draft = Draft.model_validate(answer)
+        draft = rules.shape.model_validate(answer)
     except ValidationError as error:
         refusals += [
             Refusal("invalid_shape", place, rule, quote(value))
             for place, rule, value in broken_rules(error)
         ]
 
-    parts = _parts(answer)
+    parts = _parts(answer, rules.keys_field)
 
     def refuse(reason: Reason, why: str, find: Callable[[str], Iterator[str]]) -> None:
         for place, text in parts.texts:
@@ -179,38 +264,37 @@ def check(answer: object, facts: Facts, post_url: str) -> Draft | list[Refusal]:
 
     # Without its products, nothing says which prices and links are right.
     if parts.products is not None:
-        known = {product.key for product in facts.products}
+        known = {item.key for item in rules.items}
         refusals += [
-            Refusal("unknown_product", "products", "not a key in the facts", quote(key))
+            Refusal("unknown_product", rules.keys_field, rules.unknown_item, quote(key))
             for key in parts.products
             if key not in known
         ]
-        named = facts.named(parts.products)
-        prices = [product.price for product in named]
+        named = [item for item in rules.items if item.key in parts.products]
+        prices = [*rules.prices, *(price for item in named for price in item.prices)]
         refuse(
             "unknown_price",
-            "not the exact price of a product in `products`",
-            lambda text: _wrong_amounts(text, prices, facts),
+            rules.unknown_price,
+            lambda text: _wrong_amounts(text, prices, rules.money_words),
         )
-        links = {post_url, *(product.url for product in named)}
+        links = {*rules.links, *(link for item in named for link in item.links)}
         refusals += [
-            Refusal(
-                "unknown_link",
-                place,
-                "neither the post's address nor the url of a product in `products`",
-                quote(url),
-            )
+            Refusal("unknown_link", place, rules.unknown_link, quote(url))
             for place, url in parts.urls
             if url not in links
         ]
 
-    offers = re.compile("|".join(map(_whole, facts.offer_words)), re.IGNORECASE)
+    offers = re.compile("|".join(map(_whole, rules.offer_words)), re.IGNORECASE)
 
     def offers_in(text: str) -> Iterator[str]:
-        yield from (_around(match) for match in _PERCENTAGE.finditer(text))
-        yield from (match.group() for match in offers.finditer(text))
+        allowed = [found for found in percentages_in(text) if found.value in rules.percentages]
+        for match in _PERCENTAGE.finditer(text):
+            if not any(it.start <= match.start() and match.end() <= it.end for it in allowed):
+                yield _around(match)
+        if rules.offer_words:
+            yield from (match.group() for match in offers.finditer(text))
 
-    refuse("unknown_offer", "no offer may be announced", offers_in)
+    refuse("unknown_offer", rules.unknown_offer, offers_in)
     refuse(
         "link_in_text",
         "web and email addresses go in the links only",
