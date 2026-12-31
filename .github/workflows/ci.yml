@@ -22,6 +22,6 @@ jobs:
     with:
       python-versions: '["3.13", "3.14"]'
       # The same commit as `uses:`; change both together.
-      standards-ref: 72668dc6ea055585a868df14165ad330cd20218a
+      standards-ref: 72668dc6ea055585a868df14165ad330cd20218a # v0.12.1
 
   # Checks only this repository has go here as extra jobs.
