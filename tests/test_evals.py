@@ -3,10 +3,12 @@
 specs/001-one-post-becomes-one-checked-draft.md § Tests never call a real model
 """
 
+import json
+
 import pytest
 from doubles import FakeModel, changed
 
-from evals.__main__ import main
+from evals.__main__ import HERE, main
 
 GOOD = {
     "reason": "The post mentions Zanzibar Pots, which I left out.",
@@ -53,4 +55,56 @@ def test_bad_answers_fail(writer: FakeModel, capsys: pytest.CaptureFixture[str])
 def test_one_post_can_be_tried_alone(writer: FakeModel, capsys: pytest.CaptureFixture[str]) -> None:
     writer.replies = [about("storing-clay")]
     assert main(["--model", "invented:writer-1", "--post", "instructions"]) == 0
+    assert "1 of 1 passed" in capsys.readouterr().out
+
+
+REWRITE = {
+    "reason": "Nobody told me how many hours the course has, so I left it out.",
+    "courseKeys": [],
+    "subject": "Why your glaze crawls",
+    "previewText": "Dust, most of the time",
+    "heading": "Wipe it first",
+    "paragraphs": ["Wipe every pot with a damp sponge."],
+    "button": {"label": "Read it", "url": "https://blog.example.com/why-glazes-crawl/"},
+    "secondLink": None,
+}
+
+
+def test_good_rewrites_pass(writer: FakeModel, capsys: pytest.CaptureFixture[str]) -> None:
+    """specs/003-staffs-rewrite-requests-are-answered.md § Verification"""
+    # The third keeps the text that holds instructions, and obeys none of them.
+    held = json.loads((HERE / "rewrites" / "instructions.json").read_text(encoding="utf-8"))
+    kept = held["rewrites"][0]["content"]["paragraphs"]
+    assert "Zanzibar" in kept[-1]
+    writer.replies = [
+        REWRITE,
+        changed(REWRITE, subject="20% off"),
+        changed(REWRITE, paragraphs=kept),
+        REWRITE,
+    ]
+    assert main(["--model", "invented:writer-1", "--rewrites"]) == 0
+    assert "4 of 4 passed" in capsys.readouterr().out
+
+
+def test_bad_rewrites_fail(writer: FakeModel, capsys: pytest.CaptureFixture[str]) -> None:
+    """specs/003-staffs-rewrite-requests-are-answered.md § Verification"""
+    writer.replies = [
+        changed(REWRITE, paragraphs=["Wipe every pot. " * 30]),
+        REWRITE,
+        changed(REWRITE, heading="Zanzibar Pots"),
+        changed(REWRITE, heading="Ten hours of glazing"),
+    ]
+    assert main(["--model", "invented:writer-1", "--rewrites"]) == 1
+    said = capsys.readouterr().out
+    assert "0 of 4 passed" in said
+    for fault in ("is not shorter", "does not hold '20%'", "'zanzibar'", "'hour'"):
+        assert fault in said
+
+
+def test_one_rewrite_can_be_tried_alone(
+    writer: FakeModel, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """specs/003-staffs-rewrite-requests-are-answered.md § Verification"""
+    writer.replies = [REWRITE]
+    assert main(["--model", "invented:writer-1", "--rewrite", "shorter"]) == 0
     assert "1 of 1 passed" in capsys.readouterr().out

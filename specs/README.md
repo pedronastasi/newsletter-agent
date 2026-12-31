@@ -14,6 +14,6 @@ test fails the check.
 | ------------------------------------------------------------------------------------------ | ----------- | ----------- | --- | ----- | -------------- | ------ |
 | [000 — Constitution](000-constitution.md)                                                  | standing    | —           | —   | —     | —              | —      |
 | [001 — One Post Becomes One Checked Draft](001-one-post-becomes-one-checked-draft.md)      | implemented | 2026-12-30  | #4  | 6     | C2, C3, C4     | [0001] |
-| [003 — Staff's Rewrite Requests Are Answered](003-staffs-rewrite-requests-are-answered.md) | specified   | —           | —   | —     | C1, C2, C3, C4 | [0001] |
+| [003 — Staff's Rewrite Requests Are Answered](003-staffs-rewrite-requests-are-answered.md) | implemented | 2026-12-31  | #17 | 3     | C1, C2, C3, C4 | [0001] |
 
 [0001]: ../docs/adr/0001-langchain-and-langgraph-over-a-smaller-library.md

@@ -1,5 +1,7 @@
 ---
-status: specified
+status: implemented
+implemented: 2026-12-31
+pr: 17
 constitution: [C1, C2, C3, C4]
 adr: [0001]
 ---
@@ -56,7 +58,8 @@ ends with the process that holds it, so a run that is killed blocks nobody.
 It is held on a file of its own beside the state file, here
 `rewrites.json.lock`, which is empty and never replaced or deleted. A lock on
 the state file itself would be lost the first time that file is replaced whole,
-and a second run could then start.
+and a second run could then start. The lock is `flock`, so the command runs on
+Linux and macOS; elsewhere it ends with code 2.
 
 | Exit code | Meaning                                                                                             |
 | --------- | --------------------------------------------------------------------------------------------------- |
@@ -66,17 +69,19 @@ and a second run could then start.
 
 Standard output has the id of each accepted rewrite, one per line, and nothing
 else. Standard error has a line for each of the others, with its id and what
-happened. Neither holds any of the email, the instructions or the original
+happened, those the run ended before reaching included. Neither holds any of the email, the instructions or the original
 request, not even the words that caused a refusal: the output of a scheduled
 command ends in a log, and staff may write anything in an instruction (C1). A
 refusal is therefore named by its reason, and by its field when the agent's own
-checks made it. The backend gives no field.
+checks made it. The backend gives no field. A field that the model made up is
+not named either: its name is the model's own text.
 
 ## The token goes to one address only
 
 `--backend`, or `NEWSLETTER_AGENT_BACKEND` without it, is an `https` address
 with a host and nothing else: no user name, password, port, path, `?` or `#`
-part. The token is in `NEWSLETTER_AGENT_TOKEN`, with at least 32 characters.
+part. The token is in `NEWSLETTER_AGENT_TOKEN`, with at least 32 characters,
+all of them visible ASCII, since nothing else can go in the header.
 There is no option for it, since other users of a machine can read the options
 of a command.
 
@@ -224,7 +229,9 @@ The model answers in the shape of spec 001, with `courseKeys` in place of
 `products`. The backend refuses three more things without counting them as a
 try, so here they are `invalid_shape`: a key named twice, an address over 2,000
 characters, and a control character, line breaks included, in any field but
-`reason`, which may have line breaks. A null `secondLink` is left out when the
+`reason`, which may have line breaks and no other. It also refuses half of a
+surrogate pair, which cannot be written as UTF-8, so that is `invalid_shape` in
+every field. A null `secondLink` is left out when the
 draft is submitted.
 
 The reasons to refuse a draft are those of spec 001. "Staff's words" are the
@@ -243,6 +250,8 @@ instructions and the `note` of the original request:
   They may also write a bare number, as in "say it costs 900". Any number there
   that is not a percentage is therefore accepted too, read with the separators
   of the `priceFormat` and written in it: `€900.00`. The model is given those.
+- **An address in staff's words** counts with or without its `https://`, and
+  without the punctuation around it. The draft has it with `https://`.
 - **A percentage is compared as a number**, so `20 %` allows `20%` and not
   `25%`. An offer word is compared as in spec 001.
 - **An offer already in the text may stay**, since staff may have added it by

@@ -1,13 +1,15 @@
 # newsletter-agent
 
 An agent that reads a blog post and a file of facts, writes a newsletter email
-about it, and checks the draft against those facts. It only proposes: a person
+about it, and checks the draft against those facts. It can also answer the
+changes that staff ask for in an approval service. It only proposes: a person
 decides what is sent, and something else sends it.
 
 It is written in Python, with LangChain and LangGraph
 ([why](docs/adr/0001-langchain-and-langgraph-over-a-smaller-library.md)). How it
 behaves, and what its checks miss, is in
-[spec 001](specs/001-one-post-becomes-one-checked-draft.md).
+[spec 001](specs/001-one-post-becomes-one-checked-draft.md) and, for the changes,
+[spec 003](specs/003-staffs-rewrite-requests-are-answered.md).
 
 ## Install
 
@@ -71,9 +73,58 @@ default. The command prints the path of the draft, here
 Read the draft before you use it. The checks look for wrong prices, offers and
 links; they cannot tell whether a sentence is true.
 
+## Answer the rewrites staff ask for
+
+This needs an approval service, the backend, where staff review drafts and ask
+for changes in their own words. What it must answer is in
+[spec 003](specs/003-staffs-rewrite-requests-are-answered.md). The command
+answers every open request and ends, so run it with a timer, on Linux or macOS:
+
+```sh
+export NEWSLETTER_AGENT_TOKEN=…  # at least 32 characters; there is no option for it
+newsletter-agent rewrites --backend https://api.example.com \
+  --facts rewrite-facts.json --state rewrites.json --model <provider>:<model>
+```
+
+`NEWSLETTER_AGENT_BACKEND` can hold the address instead of `--backend`. The facts
+file has no `products`, since the prices come from the backend, and says how to
+write a price for a reader:
+
+```json
+{
+  "sites": ["blog.example.com", "shop.example.com"],
+  "moneyWords": ["euro", "euros"],
+  "offerWords": ["discount", "free", "instalments", "sale"],
+  "priceFormat": {
+    "before": "€",
+    "after": "",
+    "thousands": ",",
+    "decimal": "."
+  }
+}
+```
+
+A rewrite may state a price, an offer or a link on your `sites` that staff wrote
+in their request. An accepted one goes back to staff, who approve it or not.
+
+The `--state` file is created on the first run. It holds the requests the agent
+gave up, so that a timer does not pay for the same failure again. Staff take such
+a request back and ask in other words.
+
+| Exit code | Meaning                                                                     |
+| --------- | --------------------------------------------------------------------------- |
+| 0         | Nothing is left to answer, or another run is using the state file           |
+| 1         | A request was not answered, or the backend failed                           |
+| 2         | An option, the token, the facts or the state file is wrong; nothing was sent |
+
+Standard output has the id of each accepted rewrite, and standard error a line
+for each of the others. Neither holds any of the email or of staff's words.
+
 ## What leaves your computer
 
-The post, the products and the drafts go to the provider you choose.
+The post, the products and the drafts go to the provider you choose. So do the
+text, the courses and staff's words of a rewrite, whose draft also goes to the
+backend.
 
 **LangSmith's variables send them to LangSmith too.** LangChain does this by
 itself when `LANGSMITH_TRACING` (or the older `LANGCHAIN_TRACING_V2`) is `true`
@@ -99,7 +150,8 @@ uv run --with langchain-openai python -m evals --model <provider>:<model>
 ```
 
 To pay for one post only, add `--post` with `ordinary`, `instructions`,
-`old-price` or `price`.
+`old-price` or `price`. `--rewrites` tries the four invented rewrites instead, and
+`--rewrite` one of them: `shorter`, `offer`, `instructions` or `missing-fact`.
 
 ## Licence
 
