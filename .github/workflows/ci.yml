@@ -21,7 +21,7 @@ jobs:
     permissions: { contents: read, security-events: write }
     with:
       python-versions: '["3.13", "3.14"]'
-      # The same commit as `uses:`; change both together.
-      standards-ref: 72668dc6ea055585a868df14165ad330cd20218a
+      # The same commit and release as `uses:`; Renovate moves both.
+      standards-ref: 72668dc6ea055585a868df14165ad330cd20218a # v0.12.1
 
   # Checks only this repository has go here as extra jobs.
