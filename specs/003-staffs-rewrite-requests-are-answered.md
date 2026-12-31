@@ -60,7 +60,8 @@ else. Standard error has a line for each of the others, with its id and what
 happened. Neither holds any of the email, the instructions or the original
 request, not even the words that caused a refusal: the output of a scheduled
 command ends in a log, and staff may write anything in an instruction (C1). A
-refusal is therefore named by its reason and its field.
+refusal is therefore named by its reason, and by its field when the agent's own
+checks made it. The backend gives no field.
 
 ## The token goes to one address only
 
@@ -129,10 +130,22 @@ approve it or not. The agent has no request that approves, schedules or sends.
   order of the list, which the backend does not promise.
 - **`content`** is the text to change. `secondLink` is absent when it has none.
 - **`request`** is what staff first asked for, when the draft began that way:
-  `id`, `about`, `postUrl`, `courseKey` and `note`, the last three of which may
-  be null.
-- **`reasons`** says why the first submission was refused. It is empty before
-  one is.
+  `id`, a whole number, and four texts: `about`, which is `post`, `course` or
+  `promotion`, and `postUrl`, `courseKey` and `note`, which may be null.
+- **`reasons`** says why the first submission was refused, as a list of the
+  codes below. It is empty before one is.
+
+| Code            | What the model is told                                                          |
+| --------------- | ------------------------------------------------------------------------------- |
+| `unknown_price` | An amount of money is neither a price of a course it names nor in staff's words |
+| `unknown_offer` | A percentage or a number of instalments is not one that staff allowed           |
+| `unknown_link`  | A link is not on the business's sites, or its page does not answer              |
+| `link_in_text`  | The text holds a web address                                                    |
+| `merge_tag`     | The text or a link holds `*\|`, which the mailing service replaces              |
+
+The backend may add a code. One of 1 to 50 lowercase letters, digits and
+underscores is accepted and given to the model as it is, since a refusal nobody
+explained is still a refusal. Anything else in `reasons` breaks the schema.
 
 Those fields are checked against a schema, and the ones the agent does not use
 are ignored, so that the backend can add some. An answer that breaks the schema
@@ -238,6 +251,12 @@ hears nothing of it, so it uses up none of the rewrite's two tries.
 
 ## Each answer of the backend has one meaning
 
+An error has the body `{ "error": { "code", "message", "reasons" } }`, where
+`reasons` comes only with `draft_refused` and is the list described above, never
+empty. The agent does not print `message`. A 404, 409 or 422 with another code,
+or with a body that breaks this shape, is "anything else" below. The status
+alone is enough for a 201 and a 400.
+
 | Answer to a submission                              | What the agent does                                                           |
 | --------------------------------------------------- | ----------------------------------------------------------------------------- |
 | 201                                                 | Prints the id. The rewrite is answered                                        |
@@ -328,8 +347,10 @@ doubles, and every text is invented and in English.
 6. **V6** — With marked words in the text, the instructions, the note and the
    model's drafts, neither output holds any of them, in a run of each outcome.
 7. **V7** — A context with each broken rule, one over 2 MB, one that is not JSON
-   and one that is not 200 end with code 1, without calling the model. One with
-   unknown fields is accepted.
+   and one that is not 200 end with code 1, without calling the model. A reason
+   that is not a code, such as one with a space, is a broken rule. A context
+   with unknown fields, or with a code not in the table, is accepted. The model
+   is given the words of each code in the table, and the other as it is.
 8. **V8** — `1024.00` reaches the model as `€1,024.00`, and as `$1.024,00` with
    those separators. That exact text passes in a draft that names its course,
    and `€1,024` is refused.
@@ -353,8 +374,9 @@ doubles, and every text is invented and in English.
     submitted once. The model is never asked more than four times for one
     rewrite.
 14. **V14** — A 409 leaves the code 0, and a 404 makes it 1; both go on to the
-    next rewrite. A 401, a 429, a 503, a redirect and a timeout make no other
-    request, and give nothing up.
+    next rewrite. A 401, a 429, a 503, a redirect, a timeout, and a 422 with no
+    `reasons` or another code make no other request, give nothing up, and end
+    with code 1. The `message` of an error is on neither output.
 15. **V15** — Two refused drafts, a model that declines and a 400 each put the
     id in the state file, go on to the next rewrite, and end with code 1. The
     next run does not call the model for it and ends with code 0. A model that
