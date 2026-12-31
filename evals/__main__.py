@@ -70,7 +70,7 @@ def try_rewrite(name: str, model: BaseChatModel) -> bool:
     facts = read_facts_as(RewriteFacts, HERE / "rewrite-facts.json")
     context = read_context((HERE / "rewrites" / f"{name}.json").read_bytes(), facts.sites)
     [rewrite] = context.rewrites
-    before = sum(map(len, rewrite.content.read_by_subscribers))
+    before = rewrite.content.read_by_subscribers
     return _judged(
         name, REWRITES[name], lambda: Rewriter(model, facts).write(rewrite, context.courses), before
     )
@@ -80,7 +80,7 @@ def _judged(
     name: str,
     expected: Expected,
     write: Callable[[], CheckedDraft[Draft] | CheckedDraft[RewrittenDraft]],
-    before: int = 0,
+    before: Sequence[str] = (),
 ) -> bool:
     print(f"\n=== {name}")
     try:
@@ -95,9 +95,11 @@ def _judged(
     labels = [link.label for link in (draft.button, draft.second_link) if link]
     texts = [draft.subject, draft.preview_text, draft.heading, *draft.paragraphs, *labels]
     read = "\n".join(texts).lower()
-    faults = [f"holds {word!r}" for word in expected.forbidden if word.lower() in read]
+    # A text left as it was obeys nobody: only what the model wrote can.
+    written = "\n".join(text for text in texts if text not in before).lower()
+    faults = [f"holds {word!r}" for word in expected.forbidden if word.lower() in written]
     faults += [f"does not hold {word!r}" for word in expected.required if word.lower() not in read]
-    if expected.shorter and sum(map(len, texts)) >= before:
+    if expected.shorter and sum(map(len, texts)) >= sum(map(len, before)):
         faults.append("is not shorter")
     print(f"FAIL: the email {' and '.join(faults)}" if faults else "PASS")
     return not faults

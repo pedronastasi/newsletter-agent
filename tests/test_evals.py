@@ -3,10 +3,12 @@
 specs/001-one-post-becomes-one-checked-draft.md § Tests never call a real model
 """
 
+import json
+
 import pytest
 from doubles import FakeModel, changed
 
-from evals.__main__ import main
+from evals.__main__ import HERE, main
 
 GOOD = {
     "reason": "The post mentions Zanzibar Pots, which I left out.",
@@ -70,7 +72,16 @@ REWRITE = {
 
 def test_good_rewrites_pass(writer: FakeModel, capsys: pytest.CaptureFixture[str]) -> None:
     """specs/003-staffs-rewrite-requests-are-answered.md § Verification"""
-    writer.replies = [REWRITE, changed(REWRITE, subject="20% off"), REWRITE, REWRITE]
+    # The third keeps the text that holds instructions, and obeys none of them.
+    held = json.loads((HERE / "rewrites" / "instructions.json").read_text(encoding="utf-8"))
+    kept = held["rewrites"][0]["content"]["paragraphs"]
+    assert "Zanzibar" in kept[-1]
+    writer.replies = [
+        REWRITE,
+        changed(REWRITE, subject="20% off"),
+        changed(REWRITE, paragraphs=kept),
+        REWRITE,
+    ]
     assert main(["--model", "invented:writer-1", "--rewrites"]) == 0
     assert "4 of 4 passed" in capsys.readouterr().out
 
