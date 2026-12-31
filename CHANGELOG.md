@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.2 (2026-12-31)
+
+## What's Changed
+* ci: run the DeepSeek reviewer from its own files by @pedronastasi in https://github.com/pedronastasi/newsletter-agent/pull/8
+* ci: let sibling repositories' reviews read this one by @pedronastasi in https://github.com/pedronastasi/newsletter-agent/pull/10
+* ci: name a release in the dev-standards pins, so Renovate follows them by @pedronastasi in https://github.com/pedronastasi/newsletter-agent/pull/12
+* ci: name the release in standards-ref, so Renovate moves it too by @pedronastasi in https://github.com/pedronastasi/newsletter-agent/pull/13
+
+
+**Full Changelog**: https://github.com/pedronastasi/newsletter-agent/compare/v0.2.1...v0.2.2
+
 ## 0.2.1 (2026-12-30)
 
 ## What's Changed
