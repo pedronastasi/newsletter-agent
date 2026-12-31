@@ -379,22 +379,25 @@ doubles, and every text is invented and in English.
    two rewrites is the new one in the second.
 3. **V3** — A second run with the same state file, while the first is under way,
    makes no request and ends with code 0, also once the first has given a
-   rewrite up and replaced the state file. After the first is killed, another run
-   works.
+   rewrite up and replaced the state file. After the first is killed, another
+   run works.
 4. **V4** — No backend address or one with each fault, no `--facts`, no
    `--state`, no model, one with no provider or whose package is missing, no
    token or one of 31 characters, a facts file with each broken rule, `products`
-   included, and a state file that is malformed, unwritable or of another backend
-   each end with code 2 and no request.
+   included, and a state file that is malformed, unwritable or of another
+   backend each end with code 2 and no request.
 5. **V5** — The token is only in the header of requests to the backend's host.
    It is in no message, output or file, and a redirect is not followed.
 6. **V6** — With marked words in the text, the instructions, the note and the
    model's drafts, neither output holds any of them, in a run of each outcome.
-7. **V7** — A context with each broken rule, one over 2 MB, one that is not JSON
-   and one that is not 200 end with code 1, without calling the model. A reason
-   that is not a code, such as one with a space, is a broken rule. A context
-   with unknown fields, or with a code not in the table, is accepted. The model
-   is given the words of each code in the table, and the other as it is.
+7. **V7** — A context with each broken rule, one over 2 MB, one that is not
+   JSON, one that is not 200 and one that does not answer within the wait end
+   with code 1, without calling the model. The same faults in a later read of
+   the same run end it there, with code 1 and no other call to the model. A
+   reason that is not a code, such as one with a space, is a broken rule. A
+   context with unknown fields, or with a code not in the table, is accepted.
+   The model is given the words of each code in the table, and the other as it
+   is.
 8. **V8** — `1024.00` reaches the model as `€1,024.00`, and as `$1.024,00` with
    those separators. That exact text passes in a draft that names its course,
    and `€1,024` is refused.
@@ -412,25 +415,30 @@ doubles, and every text is invented and in English.
     web address in the text as `link_in_text`, also when staff's words hold it,
     and an HTML tag as `markup`. When the agent gives the rewrite up for them,
     standard error names each reason and its field, and for a refusal by the
-    backend each reason. A key named twice, an address of 2,001 characters and a line break
-    in a subject are refused before submitting. A line break in `reason` is not.
-    A null `secondLink` is absent from what is submitted.
+    backend each reason. A key named twice, an address of 2,001 characters and a
+    line break in a subject are refused before submitting. A line break in
+    `reason` is not. A null `secondLink` is absent from what is submitted.
 13. **V13** — A draft the agent refuses is not submitted, and a good second one
     is. After a first 422, the model gets the refused text and the reasons, and
-    a good draft is submitted in the same run. After a second there is no third,
-    the run goes on, the code is 1 and the state file is unchanged. A rewrite
-    that starts with `reasons` is submitted once, and a 422 to it is its second.
-    The model is never asked more than four times for one rewrite in one run.
+    a good draft is submitted in the same run, unless the context read in
+    between no longer has the rewrite: then the model is not called. After a
+    second there is no third, the run goes on, the code is 1 and the state file
+    is unchanged. A rewrite that starts with `reasons` is submitted once, and a
+    422 to it is its second. The model is never asked more than four times for
+    one rewrite in one run.
 14. **V14** — A 409 leaves the code 0, and a 404 makes it 1; both go on to the
     next rewrite. A 401, a 429, a 503, a redirect, a timeout, and a 422 with no
     `reasons` or another code make no other request, give nothing up, and end
-    with code 1. The `message` of an error is on neither output.
+    with code 1. The `message` of an error is on neither output. Standard error
+    has a line with the id of each rewrite that was dropped, not answered, given
+    up or skipped, and none for an accepted one.
 15. **V15** — Two refused drafts, a model that declines and a 400 each put the
     id in the state file, go on to the next rewrite, and end with code 1. The
     next run does not call the model for it and ends with code 0. A model that
     fails or takes too long leaves the file as it was.
-16. **V16** — An id no longer open leaves the state file. A write that fails
-    half way leaves the old file whole, and the model is not called again.
+16. **V16** — A missing state file is created. An id no longer open leaves the
+    state file. A write that fails half way leaves the old file whole, and the
+    model is not called again.
 
 What this misses:
 
