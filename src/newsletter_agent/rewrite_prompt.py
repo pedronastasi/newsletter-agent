@@ -96,8 +96,3 @@ def staffs_message(rewrite: Rewrite, prices: Sequence[str], reasons: Sequence[st
 
 def refused_text(draft: RewrittenDraft) -> str:
     return json.dumps(draft.content(), ensure_ascii=False)
-
-
-def backends_correction(reasons: Sequence[str]) -> str:
-    lines = "\n".join(f"- {reason}" for reason in explained(reasons))
-    return f"That rewrite was refused. Write it again without these faults:\n{lines}"

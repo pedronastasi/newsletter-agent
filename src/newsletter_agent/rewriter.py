@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from newsletter_agent import rewrite_prompt, staffs_words
+from newsletter_agent import prompt, rewrite_prompt, staffs_words
 from newsletter_agent.address import https_host
 from newsletter_agent.checks import Item, Rules, check_against
 from newsletter_agent.context import Course, Rewrite
@@ -95,6 +95,6 @@ class Rewriter:
         if refused:
             messages += [
                 ("ai", rewrite_prompt.refused_text(refused.draft)),
-                ("human", rewrite_prompt.backends_correction(refused.reasons)),
+                ("human", prompt.correction(rewrite_prompt.explained(refused.reasons))),
             ]
         return messages

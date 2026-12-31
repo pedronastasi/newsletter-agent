@@ -15,7 +15,7 @@ from pydantic.alias_generators import to_camel
 
 from newsletter_agent.address import https_host
 from newsletter_agent.backend import Code
-from newsletter_agent.errors import RunError, broken_rules
+from newsletter_agent.errors import RunError, listed_rules
 
 
 class _Read(BaseModel):
@@ -107,8 +107,9 @@ def read_context(answer: bytes, sites: Sequence[str]) -> Context:
     try:
         context = Context.model_validate_json(answer)
     except ValidationError as error:
-        rules = "".join(f"\n- {place}: {rule}" for place, rule, _ in broken_rules(error))
-        raise RunError(f"The backend's context is not in the shape expected:{rules}") from error
+        raise RunError(
+            f"The backend's context is not in the shape expected:{listed_rules(error)}"
+        ) from error
     for course in context.courses:
         if any(https_host(product.url) not in sites for product in course.products):
             raise RunError(

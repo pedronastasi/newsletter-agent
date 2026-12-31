@@ -15,7 +15,7 @@ from pydantic import (
 from pydantic.alias_generators import to_camel
 
 from newsletter_agent.address import https_host, is_host_name
-from newsletter_agent.errors import UsageError, broken_rules
+from newsletter_agent.errors import UsageError, listed_rules
 from newsletter_agent.text import not_blank, quote
 
 
@@ -86,5 +86,4 @@ def read_facts_as[F: Strict](shape: type[F], path: Path) -> F:
     try:
         return shape.model_validate_json(text)
     except ValidationError as error:
-        rules = "".join(f"\n- {place}: {rule}" for place, rule, _ in broken_rules(error))
-        raise UsageError(f"The facts file is wrong:{rules}") from error
+        raise UsageError(f"The facts file is wrong:{listed_rules(error)}") from error

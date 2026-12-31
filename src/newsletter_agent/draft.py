@@ -153,7 +153,7 @@ def _simplified(node: dict[str, Any], definitions: dict[str, Any]) -> dict[str, 
     return simple
 
 
-def shape_for_the_model(draft: type[BaseModel] = Draft) -> dict[str, Any]:
+def shape_for_the_model(draft: type[BaseModel]) -> dict[str, Any]:
     """The draft's JSON schema, in the parts every provider accepts."""
     schema = draft.model_json_schema(by_alias=True)
     simple = _simplified(schema, schema["$defs"])

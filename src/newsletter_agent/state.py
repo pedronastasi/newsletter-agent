@@ -9,7 +9,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from newsletter_agent.errors import RunError, UsageError, broken_rules
+from newsletter_agent.errors import RunError, UsageError, listed_rules
 from newsletter_agent.facts import Strict
 from newsletter_agent.store import written_beside
 
@@ -76,8 +76,7 @@ class State:
         try:
             saved = _Saved.model_validate_json(text)
         except ValidationError as error:
-            rules = "".join(f"\n- {place}: {rule}" for place, rule, _ in broken_rules(error))
-            raise UsageError(f"The state file is wrong:{rules}") from error
+            raise UsageError(f"The state file is wrong:{listed_rules(error)}") from error
         if saved.backend != backend:
             raise UsageError("The state file belongs to another backend. Name another file.")
         if not (os.access(path, os.W_OK) and os.access(path.parent, os.W_OK | os.X_OK)):

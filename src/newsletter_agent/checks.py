@@ -181,15 +181,15 @@ class Rules[D: BaseModel]:
     items: Sequence[Item]
     money_words: Sequence[str]
     offer_words: Sequence[str]
+    # Why each of these is refused, in words for the model.
+    unknown_item: str
+    unknown_price: str
+    unknown_offer: str
+    unknown_link: str
     # What the draft may state whatever it promotes.
     links: Sequence[str] = ()
     prices: Sequence[str] = ()
     percentages: frozenset[Decimal] = frozenset()
-    # Why each of these is refused, in words for the model.
-    unknown_item: str = ""
-    unknown_price: str = ""
-    unknown_offer: str = ""
-    unknown_link: str = ""
 
 
 @dataclass(frozen=True)

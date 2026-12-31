@@ -28,3 +28,8 @@ def broken_rules(error: ValidationError) -> list[tuple[str, str, object]]:
         (".".join(map(str, fault["loc"])) or WHOLE, fault["msg"], fault["input"])
         for fault in error.errors()
     ]
+
+
+def listed_rules(error: ValidationError) -> str:
+    """The broken rules, one per line, without the values: they end on standard error."""
+    return "".join(f"\n- {place}: {rule}" for place, rule, _ in broken_rules(error))

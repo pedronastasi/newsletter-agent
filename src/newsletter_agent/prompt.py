@@ -46,6 +46,6 @@ def material(post: Post) -> str:
     return "The post to write about:\n" + json.dumps(held, ensure_ascii=False, indent=2)
 
 
-def correction(refusals: Sequence[Refusal]) -> str:
-    reasons = "\n".join(f"- {refusal}" for refusal in refusals)
+def correction(faults: Sequence[Refusal | str]) -> str:
+    reasons = "\n".join(f"- {fault}" for fault in faults)
     return f"That draft was refused. Write it again without these faults:\n{reasons}"
