@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.3 (2026-12-31)
+
+## What's Changed
+* ci: move the DeepSeek reviewer to v0.15.0, which blocks design breaches by @pedronastasi in https://github.com/pedronastasi/newsletter-agent/pull/15
+* docs: specify how staff's rewrite requests are answered by @pedronastasi in https://github.com/pedronastasi/newsletter-agent/pull/14
+
+
+**Full Changelog**: https://github.com/pedronastasi/newsletter-agent/compare/v0.2.2...v0.2.3
+
 ## 0.2.2 (2026-12-31)
 
 ## What's Changed
