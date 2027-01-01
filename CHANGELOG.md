@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.2 (2027-01-01)
+
+## What's Changed
+* fix: decline a rewrite the agent cannot write (#21) by @pedronastasi in https://github.com/pedronastasi/newsletter-agent/pull/22
+* docs: show in the README how the agent works by @pedronastasi in https://github.com/pedronastasi/newsletter-agent/pull/25
+
+
+**Full Changelog**: https://github.com/pedronastasi/newsletter-agent/compare/v0.3.1...v0.3.2
+
 ## 0.3.1 (2027-01-01)
 
 ## What's Changed
