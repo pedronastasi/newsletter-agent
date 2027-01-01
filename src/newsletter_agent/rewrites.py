@@ -1,4 +1,4 @@
-"""Answers every open rewrite, oldest first, then ends.
+"""Answers or declines every open rewrite, oldest first, then ends.
 
 Nothing written here holds any of the email or of staff's words: the output of a
 scheduled command ends in a log (C1).
@@ -6,7 +6,7 @@ scheduled command ends in a log (C1).
 
 import sys
 
-from newsletter_agent.backend import Backend
+from newsletter_agent.backend import Backend, DeclineReason
 from newsletter_agent.context import Context, Rewrite, read_context
 from newsletter_agent.draft import CourseLink, RewrittenDraft
 from newsletter_agent.errors import WHOLE, DeclinedError, RunError
@@ -65,8 +65,6 @@ class RewriteRun:
             self._finish(gone, "dropped, it is no longer open")
         self._seen |= open_ids
         self._state.forget_all_but(open_ids)
-        for skipped in sorted(self._state.given_up - self._finished):
-            self._finish(skipped, "skipped, an earlier run gave it up")
         return context
 
     def _oldest(self, context: Context) -> Rewrite | None:
@@ -74,6 +72,9 @@ class RewriteRun:
         return min(waiting, key=lambda it: it.id, default=None)
 
     def _answer(self, rewrite: Rewrite, context: Context) -> None:
+        if reason := self._state.given_up(rewrite.id):
+            self._decline(rewrite.id, reason, f"an earlier run gave it up ({reason})")
+            return
         refused = self._submit(rewrite, context, None)
         if refused is None:
             return
@@ -105,7 +106,9 @@ class RewriteRun:
             case "unknown_request":
                 self._fail(rewrite.id, "not answered, the backend does not know it")
             case "malformed":
-                self._give_up(rewrite.id, "the backend does not accept its shape (400)")
+                self._give_up(
+                    rewrite.id, "submission_invalid", "the backend does not accept its shape (400)"
+                )
             case "refused" if earlier or rewrite.reasons:
                 reasons = ", ".join(answer.reasons)
                 self._fail(rewrite.id, f"not answered, the backend refused it twice: {reasons}")
@@ -121,16 +124,37 @@ class RewriteRun:
         except RefusedError as error:
             # Each fault by its reason and field: the words that caused it stay out.
             faults = dict.fromkeys(f"{it.reason} in {_field(it.place)}" for it in error.refusals)
-            self._give_up(rewrite.id, f"its drafts were refused: {', '.join(faults)}")
+            why = f"its drafts were refused: {', '.join(faults)}"
+            self._give_up(rewrite.id, "checks_refused", why)
         except DeclinedError:
-            self._give_up(rewrite.id, "the model declined to write it")
+            self._give_up(rewrite.id, "model_declined", "the model declined to write it")
         except RunError as error:
             self._fail(rewrite.id, f"not answered. {error}")
         return None
 
-    def _give_up(self, rewrite_id: int, why: str) -> None:
-        self._fail(rewrite_id, f"given up, {why}")
-        self._state.give_up(rewrite_id)
+    def _give_up(self, rewrite_id: int, reason: DeclineReason, why: str) -> None:
+        try:
+            # Before the decline, so a run killed in between forgets nothing.
+            self._state.give_up(rewrite_id, reason)
+        except RunError:
+            self._fail(rewrite_id, f"not declined, {why}")
+            raise
+        self._decline(rewrite_id, reason, why)
+
+    def _decline(self, rewrite_id: int, reason: DeclineReason, why: str) -> None:
+        """Give the draft back to staff. One that fails waits in the state file."""
+        try:
+            answer = self._backend.decline(rewrite_id, reason)
+        except RunError as error:
+            self._fail(rewrite_id, f"not declined, {why}. {error}")
+            return
+        if answer == "already_drafted":
+            self._finish(rewrite_id, "dropped, it was taken back or already answered")
+        elif reason == "submission_invalid":
+            # The two projects disagree, which staff cannot mend.
+            self._fail(rewrite_id, f"declined, {why}")
+        else:
+            self._finish(rewrite_id, f"declined, {why}")
 
     def _fail(self, rewrite_id: int, what: str) -> None:
         self._failed = True

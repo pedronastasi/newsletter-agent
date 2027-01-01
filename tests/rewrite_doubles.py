@@ -14,6 +14,8 @@ from doubles import Ended, FakeModel, changed
 from newsletter_agent.cli import run
 
 BACKEND = "https://api.example.com"
+DRAFTS = f"{BACKEND}/api/newsletter-agent/drafts"
+DECLINES = f"{BACKEND}/api/newsletter-agent/declined-rewrites"
 TOKEN = "invented-token-of-32-characters."  # noqa: S105 - invented
 POST = "https://blog.example.com/glaze/"
 GLAZING = "https://shop.example.com/glazing/"
@@ -93,7 +95,7 @@ def refused(*reasons: str) -> httpx.Response:
 class FakeBackend:
     """Accepts what it gets, unless a test queues other answers.
 
-    Like the real one, it closes a rewrite that is accepted or refused twice.
+    Like the real one, it closes a rewrite that is accepted, declined or refused twice.
     """
 
     rewrites: list[dict[str, Any]] = field(default_factory=lambda: [copy.deepcopy(REWRITE)])
@@ -103,13 +105,24 @@ class FakeBackend:
         default_factory=list
     )
     answers: list[Callable[[], httpx.Response] | httpx.Response] = field(default_factory=list)
+    # The same for declines, answered apart from submissions.
+    decline_answers: list[Callable[[], httpx.Response] | httpx.Response] = field(
+        default_factory=list
+    )
     requests: list[httpx.Request] = field(default_factory=list)
     # Unlike the real one, leaves open what it refused twice.
     forgets_to_close: bool = False
 
     @property
     def submitted(self) -> list[dict[str, Any]]:
-        return [json.loads(it.content) for it in self.requests if it.method == "POST"]
+        return self._posted(DRAFTS)
+
+    @property
+    def declined(self) -> list[dict[str, Any]]:
+        return self._posted(DECLINES)
+
+    def _posted(self, address: str) -> list[dict[str, Any]]:
+        return [json.loads(it.content) for it in self.requests if str(it.url) == address]
 
     def close(self, rewrite_id: int) -> None:
         self.rewrites = [it for it in self.rewrites if it["id"] != rewrite_id]
@@ -122,10 +135,10 @@ class FakeBackend:
             reply = self.contexts.pop(0) if self.contexts else None
             reply = reply() if callable(reply) else reply
             return reply or httpx.Response(200, json=self.context())
-        assert (request.method, str(request.url)) == (
-            "POST",
-            f"{BACKEND}/api/newsletter-agent/drafts",
-        )
+        assert request.method == "POST"
+        if str(request.url) == DECLINES:
+            return self._decline(json.loads(request.content)["id"])
+        assert str(request.url) == DRAFTS
         answer = self.answers.pop(0) if self.answers else httpx.Response(201, json={"id": 1})
         answer = answer() if callable(answer) else answer
         self._settle(json.loads(request.content)["source"]["id"], answer)
@@ -133,6 +146,14 @@ class FakeBackend:
 
     def context(self) -> dict[str, Any]:
         return {"rewrites": self.rewrites, "courses": self.courses}
+
+    def _decline(self, rewrite_id: int) -> httpx.Response:
+        usual = httpx.Response(200, json={"id": 1, "status": "in_review"})
+        answer = self.decline_answers.pop(0) if self.decline_answers else usual
+        answer = answer() if callable(answer) else answer
+        if answer.status_code == 200:
+            self.close(rewrite_id)
+        return answer
 
     def _settle(self, rewrite_id: int, answer: httpx.Response) -> None:
         if answer.status_code in (201, 404, 409):
@@ -174,8 +195,8 @@ class RewriteAgent:
         printed = self.capsys.readouterr()
         return Ended(code, printed.out, printed.err)
 
-    def given_up(self) -> list[int]:
+    def given_up(self) -> list[dict[str, Any]]:
         saved = json.loads(self.state.read_text(encoding="utf-8"))
         assert saved["backend"] == BACKEND
-        ids: list[int] = saved["givenUp"]
-        return ids
+        held: list[dict[str, Any]] = saved["givenUp"]
+        return held
