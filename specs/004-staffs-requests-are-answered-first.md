@@ -51,6 +51,8 @@ share the 12 calls of spec 002: one may need 4, or 2 on its second try.
 }
 ```
 
+`requests` is required, and empty when there is none.
+
 A request about a `post` has a `postUrl`, one about a `course` a `courseKey`, and
 one about a `promotion` a `note` that is not blank. One without it breaks the
 schema, and so does a retry of a request with no `request`, or with another `id`
@@ -99,14 +101,14 @@ ended, and the checks refuse both.
 
 ## A request that cannot be read waits, and costs nothing
 
-| What is wrong                                                                   | What the agent does |
-| ------------------------------------------------------------------------------- | ------------------- |
-| No post at the address, or the blog does not answer                             | It waits            |
-| The course is not in `courses`, or has no products: it is not on sale           | It waits            |
-| A page of the course cannot be read: no result, another `link`, or no answer    | It waits            |
-| The address is not on the blog's host, or does not end in a slug                | Gives it up         |
-| The post or a page is protected or has no text, or the texts are over the limit | Gives it up         |
-| The reasons for which spec 002 gives a post up                                  | Gives it up         |
+| What is wrong                                                                                                                | What the agent does |
+| ---------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| No post at the address, or the blog does not answer                                                                          | It waits            |
+| The course is not in `courses`, or has no products: it is not on sale                                                        | It waits            |
+| A page of the course cannot be read: no result, another `link`, or no answer                                                 | It waits            |
+| The address is not on the blog's host, or breaks another rule of spec 001 for one: not `https`, a user name, a port, no slug | Gives it up         |
+| The post or a page is protected or has no text, or the texts are over the limit                                              | Gives it up         |
+| The reasons for which spec 002 gives a post up                                                                               | Gives it up         |
 
 "Waits" means that it is reported as not answered, the run goes on and ends with
 code 1, and the next run tries again. The model is not called. Writing from the
@@ -162,9 +164,9 @@ the backend are doubles, and every text is invented and in English.
    requests first by the lowest `id`, one in `retries` among them. Each has a
    `request` source and no field spec 003 does not name. Standard output has
    `request 6` and the like, and the code is 0.
-2. **V2** — A request of each kind without the field it needs, and a retry with
-   no `request` or with another `id` inside, end with code 1 without calling the
-   model.
+2. **V2** — A context with no `requests`, a request of each kind without the
+   field it needs, and a retry with no `request` or with another `id` inside,
+   end with code 1 without calling the model.
 3. **V3** — A post from before `postsFrom`, and one in `draftedPostIds`, are
    drafted when asked for. An address with `?` and `#` parts gives the same post,
    and the email links to the post's own `link`.
@@ -176,9 +178,10 @@ the backend are doubles, and every text is invented and in English.
    lets the next request through and ends with code 1, and the next run tries
    again. One unreadable page of two is such a fault.
 6. **V6** — Each fault that is given up calls the model for nothing and puts the
-   id under `requests` in the state file. So do two refused drafts, a model that
-   declines and a 400, after their calls. The next run skips it with code 0. An id
-   no longer open leaves the file.
+   id under `requests` in the state file, an `http` address, one with a user
+   name and one with a port included. That run ends with code 1. So do two
+   refused drafts, a model that declines and a 400, after their calls. The next
+   run skips it with code 0. An id no longer open leaves the file.
 7. **V7** — A state file with `posts` and no `requests` is read as one with no
    request given up.
 8. **V8** — A percentage, an offer word, a price, a bare number and an address

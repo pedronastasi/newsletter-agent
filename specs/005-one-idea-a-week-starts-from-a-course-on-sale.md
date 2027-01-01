@@ -36,10 +36,13 @@ These numbers were chosen, not measured. Change them once there is experience:
 }
 ```
 
-There is an idea to write when `ideaDue` is true, or when `retries` has one of
-kind `idea`. The backend never sends both, and two ideas in `retries` break the
-schema. The source of the submission is `{ "kind": "idea" }`, and an accepted one
-is `idea` on standard output.
+`ideaDue`, true or false, and `recentSubjects`, a list of texts that may be
+empty, are required. There is an idea to write when `ideaDue` is true, or when
+`retries` has one of kind `idea`. Both at once break the schema, since each has
+its own limit of calls, and so do two ideas in `retries`. As in spec 002, a
+broken rule ends the run with code 1 before the model is called. The source of
+the submission is `{ "kind": "idea" }`, and an accepted one is `idea` on
+standard output.
 
 It goes after every request and post, and only when 5 of the 12 calls are left,
 or 3 for one in `retries`. Otherwise it is left for the next run, as spec 002
@@ -130,10 +133,11 @@ therefore keeps when it was given up, in UTC, under `givenUp`:
 ```
 
 It is given up for the reasons of spec 002 that come from the model or from a
-400, and for a pick that cannot be used. For 7 days from then, each run skips it
-with a line on standard error and code 0, and neither reads a page nor calls the
-model for it. After that it is tried again, and the time is removed once an idea
-is accepted. A missing `idea` or a null one means that none was given up.
+400, and for a pick that cannot be used. That run ends with code 1. For 7 days
+from then, each run skips it with a line on standard error and code 0, and
+neither reads a page nor calls the model for it. After that it is tried again,
+and the time is removed once an idea is accepted. A missing `idea` or a null one
+means that none was given up.
 
 Never trying again was rejected: unlike a post or a request, next week's idea is
 another one, and may pick another course.
@@ -157,7 +161,8 @@ are doubles, and every text is invented and in English.
    With courses on sale and no page readable it is not called, nothing is given
    up, and the code is 1.
 4. **V4** — A pick of an unknown course, of one not offered, with an empty angle
-   or one of 301 characters gives the idea up after one call.
+   or one of 301 characters gives the idea up after one call, with code 1. So do
+   two refused drafts, a model that declines and a 400, after their calls.
 5. **V5** — A subject equal to a recent one is refused as `repeated_subject`,
    also with other capitals and spaces. One that differs by a word is accepted.
    A draft that names no course, another or two is refused as `missing_course`.
@@ -181,6 +186,10 @@ are doubles, and every text is invented and in English.
     leaves the idea for the next run, with code 1 and nothing given up.
 12. **V12** — With marked words in the pages, the angle, the recent subjects and
     the drafts, neither output holds any of them, in a run of each outcome.
+
+13. **V13** — A context with no `ideaDue` or no `recentSubjects`, with either of
+    another type, with `ideaDue` true beside an idea in `retries`, or with two
+    ideas there ends with code 1 without calling the model.
 
 What this misses:
 

@@ -89,11 +89,12 @@ The context has three more fields this command reads:
 }
 ```
 
-`postsFrom` is a day. `draftedPostIds` has every post that already has a draft,
-whatever became of it. A post in `retries` had one submission refused; it is not
-in `draftedPostIds`. The codes in `reasons` are those of spec 003. A `retries`
-entry of another kind is ignored, and so are the fields of other kinds of draft.
-A broken rule ends the run with code 1 before the model is called.
+All three are required. `postsFrom` is a day. `draftedPostIds` has every post
+that already has a draft, whatever became of it. A post in `retries` had one
+submission refused; it is not in `draftedPostIds`. The codes in `reasons` are
+those of spec 003. A `retries` entry of another kind is ignored, and so are the
+fields of other kinds of draft. A broken rule ends the run with code 1 before
+the model is called.
 
 Once a run, the agent asks the blog's public REST API for the `id`, `date` and
 `link` of its published posts from `postsFrom` on, oldest first, 100 a page:
@@ -103,6 +104,10 @@ from the `X-WP-TotalPages` header. Without that header, or with more than 10
 pages, the list cannot be known to be whole. No new post is then drafted in this
 run, which ends with code 1 (C4).
 Whoever runs the backend then moves `postsFrom` forward.
+
+Each entry holds a whole number as `id`, a date and time as `date`, and a `link`
+that is `https` on the blog's host. One that does not is a broken list, with the
+same result: no new post is drafted and the code is 1.
 
 A listed post is new when it is in neither `draftedPostIds` nor `retries`, nor
 given up in the state file.
