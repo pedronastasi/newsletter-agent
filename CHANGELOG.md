@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 (2027-01-01)
+
+## What's Changed
+* docs: specify drafts from new posts, staff's requests and ideas (specs 002, 004, 005) by @pedronastasi in https://github.com/pedronastasi/newsletter-agent/pull/19
+
+
+**Full Changelog**: https://github.com/pedronastasi/newsletter-agent/compare/v0.3.0...v0.3.1
+
 ## 0.3.0 (2026-12-31)
 
 ## What's Changed
