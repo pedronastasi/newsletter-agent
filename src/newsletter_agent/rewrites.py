@@ -102,7 +102,7 @@ class RewriteRun:
                 self._finished.add(rewrite.id)
                 print(rewrite.id, flush=True)
             case "already_drafted":
-                self._finish(rewrite.id, "dropped, it was taken back or already answered")
+                self._drop(rewrite.id)
             case "unknown_request":
                 self._fail(rewrite.id, "not answered, the backend does not know it")
             case "malformed":
@@ -149,12 +149,15 @@ class RewriteRun:
             self._fail(rewrite_id, f"not declined, {why}. {error}")
             return
         if answer == "already_drafted":
-            self._finish(rewrite_id, "dropped, it was taken back or already answered")
+            self._drop(rewrite_id)
         elif reason == "submission_invalid":
             # The two projects disagree, which staff cannot mend.
             self._fail(rewrite_id, f"declined, {why}")
         else:
             self._finish(rewrite_id, f"declined, {why}")
+
+    def _drop(self, rewrite_id: int) -> None:
+        self._finish(rewrite_id, "dropped, it was taken back or already answered")
 
     def _fail(self, rewrite_id: int, what: str) -> None:
         self._failed = True

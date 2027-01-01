@@ -91,7 +91,7 @@ class Backend:
                 return Submitted("refused", tuple(refused.reasons))
         if status == httpx.codes.NOT_FOUND and _fault_code(body) == "unknown_request":
             return Submitted("unknown_request")
-        if status == httpx.codes.CONFLICT and _fault_code(body) == "already_drafted":
+        if _is_already_drafted(status, body):
             return Submitted("already_drafted")
         raise RunError(f"The backend answered the submission with the status {status}.")
 
@@ -106,7 +106,7 @@ class Backend:
         )
         if status == httpx.codes.OK:
             return "declined"
-        if status == httpx.codes.CONFLICT and _fault_code(body) == "already_drafted":
+        if _is_already_drafted(status, body):
             return "already_drafted"
         raise RunError(f"The backend answered the decline with the status {status}.")
 
@@ -151,6 +151,10 @@ def _fault_code(body: bytes) -> str | None:
         return _FaultBody.model_validate_json(body).error.code
     except ValidationError:
         return None
+
+
+def _is_already_drafted(status: int, body: bytes) -> bool:
+    return status == httpx.codes.CONFLICT and _fault_code(body) == "already_drafted"
 
 
 def _checked_address(address: str | None) -> str:
