@@ -11,6 +11,59 @@ behaves, and what its checks miss, is in
 [spec 001](specs/001-one-post-becomes-one-checked-draft.md) and, for the changes,
 [spec 003](specs/003-staffs-rewrite-requests-are-answered.md).
 
+## How it works
+
+`draft` writes one email about one post, and ends:
+
+```mermaid
+flowchart TD
+    start([newsletter-agent draft]) --> inputs{"Are the address, the facts<br/>and the model right?"}
+    inputs -- no --> wrong([Code 2: no request was made])
+    inputs -- yes --> read["Read the post from<br/>the blog's REST API"]
+    read --> write["<b>Write</b>: the model answers<br/>in a fixed shape"]
+    write --> check{"<b>Check</b>: does it pass the rules on<br/>prices, offers and links?"}
+    check -- "no, first draft:<br/>send back the reasons" --> write
+    check -- "no, second draft" --> refused([Code 1: nothing is saved])
+    check -- yes --> save["Save the draft as JSON"]
+    save --> person([A person reads it and decides])
+```
+
+The model writes, and ordinary code checks: no model judges the draft. **Write**
+and **Check** are a LangGraph graph, which asks for a second draft once and then
+stops. LangChain is what lets you choose the provider. A post is only material
+to write about: the model has no tools, and whatever a post tells it to do, its
+draft is refused if it has an offer, a price that is not in the facts, or a link
+that is neither there nor the post's own. A misleading sentence can still pass,
+and the person who reads the draft is there to catch it.
+
+`rewrites` uses the same graph to answer what staff ask for at the backend, until
+nothing is left:
+
+```mermaid
+flowchart TD
+    start([newsletter-agent rewrites]) --> context["Read the open requests and<br/>today's prices from the backend"]
+    context --> left{"Is one left?"}
+    left -- no --> done([The run ends])
+    left -- "yes, the oldest" --> known{"Did an earlier run<br/>give it up?"}
+    known -- yes --> decline["Decline it, so staff get<br/>their draft back"]
+    known -- no --> write["<b>Write</b> and <b>Check</b>,<br/>twice at most"]
+    write -- "refused twice, or<br/>the model declines" --> decline
+    write -- "passed" --> submit["Submit it to the backend,<br/>which checks it too"]
+    submit -- "accepted: staff<br/>review it later" --> context
+    submit -- "refused the first time:<br/>write it again with the reasons" --> write
+    submit -- "its shape is not accepted" --> decline
+    decline --> context
+```
+
+The backend is read again before every submission is written, also after a first
+refusal: a price may have changed, and a request that staff took back is
+dropped.
+
+The charts leave out the other failures. In `rewrites`, when the model fails, or
+the backend refuses a request twice, the run reports it and goes on to the next
+one. When the backend does not answer a submission, the run ends, and the next
+one starts from what the backend says then.
+
 ## Install
 
 You need [uv](https://docs.astral.sh/uv/) and the LangChain package of the
