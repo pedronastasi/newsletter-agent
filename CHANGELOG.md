@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.3 (2027-01-01)
+
+## What's Changed
+* docs: decline a post, a request or an idea at the backend (specs 002, 004, 005) by @pedronastasi in https://github.com/pedronastasi/newsletter-agent/pull/24
+
+
+**Full Changelog**: https://github.com/pedronastasi/newsletter-agent/compare/v0.3.2...v0.3.3
+
 ## 0.3.2 (2027-01-01)
 
 ## What's Changed
