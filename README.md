@@ -21,7 +21,7 @@ flowchart TD
     inputs -- no --> wrong([Code 2: no request was made])
     inputs -- yes --> read["Read the post from<br/>the blog's REST API"]
     read --> write["<b>Write</b>: the model answers<br/>in a fixed shape"]
-    write --> check{"<b>Check</b>: are its prices, offers<br/>and links in the facts?"}
+    write --> check{"<b>Check</b>: does it pass the rules on<br/>prices, offers and links?"}
     check -- "no, first draft:<br/>send back the reasons" --> write
     check -- "no, second draft" --> refused([Code 1: nothing is saved])
     check -- yes --> save["Save the draft as JSON"]
@@ -31,10 +31,10 @@ flowchart TD
 The model writes, and ordinary code checks: no model judges the draft. **Write**
 and **Check** are a LangGraph graph, which asks for a second draft once and then
 stops. LangChain is what lets you choose the provider. A post is only material
-to write about: the model has no tools, and a price, offer or link that an
-instruction in a post adds is refused unless the facts have it. A misleading
-sentence can still pass, and the person who reads the draft is there to catch
-it.
+to write about: the model has no tools, and whatever a post tells it to do, its
+draft is refused if it has an offer, a price that is not in the facts, or a link
+that is neither there nor the post's own. A misleading sentence can still pass,
+and the person who reads the draft is there to catch it.
 
 `rewrites` uses the same graph to answer what staff ask for at the backend, until
 nothing is left:
