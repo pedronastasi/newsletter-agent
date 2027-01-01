@@ -43,6 +43,10 @@ def rewrite(rewrite_id: int, **changes: Any) -> dict[str, Any]:  # noqa: ANN401
     return changed(REWRITE, id=rewrite_id, **changes)
 
 
+def given_up(rewrite_id: int, reason: str = "checks_refused") -> dict[str, Any]:
+    return {"id": rewrite_id, "reason": reason}
+
+
 def staffs_message(messages: list[Any]) -> dict[str, Any]:
     held: dict[str, Any] = json.loads(messages[2].text.split("\n", 1)[1])
     return held
@@ -132,9 +136,9 @@ def test_a_second_run_meanwhile_does_nothing(rewrite_agent: RewriteAgent) -> Non
 
     rewrite_agent.model.replies = [run_again, BAD, run_again, REWRITTEN]
 
-    assert rewrite_agent.run().code == 1
+    assert rewrite_agent.run().code == 0
     assert codes == [(0, 0, "")] * 2
-    assert rewrite_agent.given_up() == [4]
+    assert backend.declined == [given_up(4)]
     lock = rewrite_agent.state.with_name("rewrites.json.lock")
     assert lock.read_bytes() == b""
 
@@ -276,7 +280,9 @@ def test_wrong_facts_make_no_request(rewrite_agent: RewriteAgent, facts: dict[st
         "not JSON",
         "[]",
         json.dumps({"backend": BACKEND}),
-        json.dumps({"backend": BACKEND, "givenUp": ["4"]}),
+        json.dumps({"backend": BACKEND, "givenUp": [4]}),
+        json.dumps({"backend": BACKEND, "givenUp": [{"id": 4}]}),
+        json.dumps({"backend": BACKEND, "givenUp": [given_up(4, "too_hard")]}),
         json.dumps({"backend": BACKEND, "givenUp": [], "more": 1}),
         json.dumps({"backend": "https://other.example.com", "givenUp": []}),
     ],
@@ -318,10 +324,12 @@ def test_a_state_file_that_cannot_be_written_makes_no_request(
 
 def test_the_token_goes_to_the_backend_only(rewrite_agent: RewriteAgent, tmp_path: Path) -> None:
     """(specs/003 V5)"""
+    rewrite_agent.backend.rewrites = [rewrite(4), rewrite(5)]
     rewrite_agent.backend.answers = [refused()]
-    rewrite_agent.model.replies = [REWRITTEN, REWRITTEN]
+    rewrite_agent.model.replies = [REWRITTEN, REWRITTEN, BAD, BAD]
     ended = rewrite_agent.run()
     assert ended.code == 0
+    assert rewrite_agent.backend.declined == [given_up(5)]
     for request in rewrite_agent.backend.requests:
         assert request.url.host == "api.example.com"
         assert request.headers["authorization"] == f"Bearer {TOKEN}"
@@ -330,18 +338,23 @@ def test_the_token_goes_to_the_backend_only(rewrite_agent: RewriteAgent, tmp_pat
     assert TOKEN not in repr(rewrite_agent.model.requests) + ended.out + ended.err + files
 
 
-@pytest.mark.parametrize("step", ["context", "submission"])
+@pytest.mark.parametrize("step", ["context", "submission", "decline"])
 def test_a_redirect_is_not_followed(rewrite_agent: RewriteAgent, step: str) -> None:
     """(specs/003 V5)"""
     away = httpx.Response(307, headers={"Location": "https://other.example.com/"})
     if step == "context":
         rewrite_agent.backend.contexts = [away]
+    elif step == "decline":
+        rewrite_agent.model.replies = [BAD, BAD]
+        rewrite_agent.backend.decline_answers = [away]
     else:
         rewrite_agent.backend.answers = [away]
     ended = rewrite_agent.run()
     assert ended.code == 1
     assert "307" in ended.err
-    assert len(rewrite_agent.backend.requests) == (1 if step == "context" else 2)
+    # After a decline that failed the run goes on, and reads the context again.
+    expected = {"context": 1, "submission": 2, "decline": 3}
+    assert len(rewrite_agent.backend.requests) == expected[step]
 
 
 MARK = "PURPLEHERON"
@@ -380,9 +393,13 @@ def test_neither_output_holds_any_of_the_email(
     ]
     rewrite_agent.model.replies = replies
     rewrite_agent.backend.answers = [*answers]
+    rewrite_agent.backend.decline_answers = [error(503, MARK, more=MARK)]
     ended = rewrite_agent.run()
     assert ended.out + ended.err
-    assert MARK not in ended.out + ended.err
+    assert MARK not in ended.out + ended.err + rewrite_agent.state.read_text()
+    # A decline that failed is sent again by the next run, which says no more.
+    again = rewrite_agent.run()
+    assert MARK not in again.out + again.err
 
 
 # V7
@@ -569,7 +586,7 @@ def test_an_ordinary_request_holds_the_instructions_alone(rewrite_agent: Rewrite
 # V12 to V15
 
 
-def test_a_give_up_names_each_reason_and_its_field(rewrite_agent: RewriteAgent) -> None:
+def test_a_decline_names_each_reason_and_its_field(rewrite_agent: RewriteAgent) -> None:
     """(specs/003 V12)"""
     faulty = changed(
         REWRITTEN,
@@ -579,9 +596,9 @@ def test_a_give_up_names_each_reason_and_its_field(rewrite_agent: RewriteAgent) 
     )
     rewrite_agent.model.replies = [faulty, faulty]
     ended = rewrite_agent.run()
-    assert ended.code == 1
+    assert ended.code == 0
     [line] = ended.err.splitlines()
-    assert line.startswith("Rewrite 4: given up")
+    assert line.startswith("Rewrite 4: declined")
     for fault in ("unknown_product in courseKeys", "link_in_text in subject", "markup in heading"):
         assert fault in line
     assert rewrite_agent.backend.submitted == []
@@ -659,6 +676,7 @@ def test_a_second_refusal_is_the_last(
     assert "unknown_offer, merge_tag" in line
     ids = [it["source"]["id"] for it in backend.submitted]
     assert ids == ([4, 5] if started else [4, 4, 5])
+    assert backend.declined == []
     assert rewrite_agent.given_up() == []
 
 
@@ -714,40 +732,151 @@ def test_any_other_answer_ends_the_run(
     assert "MESSAGE" not in ended.err
     assert "Rewrite 4: not answered" in ended.err
     assert "Rewrite 5: not answered" in ended.err
+    assert backend.declined == []
     assert rewrite_agent.given_up() == []
 
 
-@pytest.mark.parametrize(
-    ("replies", "answers"),
+GIVEN_UP = pytest.mark.parametrize(
+    ("replies", "answers", "reason", "code"),
     [
-        ([BAD, BAD], []),
-        ([ModelRefusalError("declined")], []),
-        ([REWRITTEN], [error(400, "invalid_request")]),
-        ([REWRITTEN], [httpx.Response(400)]),
+        ([BAD, BAD], [], "checks_refused", 0),
+        ([ModelRefusalError("declined")], [], "model_declined", 0),
+        ([REWRITTEN], [error(400, "invalid_request")], "submission_invalid", 1),
+        ([REWRITTEN], [httpx.Response(400)], "submission_invalid", 1),
+        ([REWRITTEN, BAD, BAD], [refused()], "checks_refused", 0),
     ],
-    ids=["refused twice", "declined", "a 400", "a 400 without a body"],
+    ids=["refused twice", "declined", "a 400", "a 400 without a body", "after a first 422"],
 )
-def test_a_rewrite_that_cannot_be_written_is_given_up(
-    rewrite_agent: RewriteAgent, replies: list[Any], answers: list[httpx.Response]
+
+
+@GIVEN_UP
+def test_a_rewrite_that_cannot_be_written_is_declined(
+    rewrite_agent: RewriteAgent,
+    replies: list[Any],
+    answers: list[httpx.Response],
+    reason: str,
+    code: int,
 ) -> None:
     """(specs/003 V14, V15)"""
-    rewrite_agent.backend.rewrites = [rewrite(4), rewrite(5)]
-    rewrite_agent.backend.answers = [*answers]
+    backend = rewrite_agent.backend
+    backend.rewrites = [rewrite(4), rewrite(5)]
+    backend.answers = [*answers]
     rewrite_agent.model.replies = [*replies, REWRITTEN]
 
     ended = rewrite_agent.run()
 
+    assert (ended.code, ended.out) == (code, "5\n")
+    [line] = ended.err.splitlines()
+    assert line.startswith("Rewrite 4: declined")
+    assert backend.declined == [{"id": 4, "reason": reason}]
+    assert rewrite_agent.given_up() == []
+
+
+@GIVEN_UP
+def test_a_decline_that_failed_is_sent_again_without_the_model(
+    rewrite_agent: RewriteAgent,
+    replies: list[Any],
+    answers: list[httpx.Response],
+    reason: str,
+    code: int,
+) -> None:
+    """(specs/003 V15, V16)"""
+    backend = rewrite_agent.backend
+    backend.answers = [*answers]
+    backend.decline_answers = [error(503, "unavailable")] * 2
+    rewrite_agent.model.replies = [*replies]
+    for _ in range(2):
+        ended = rewrite_agent.run()
+        assert (ended.code, ended.out) == (1, "")
+        [line] = ended.err.splitlines()
+        assert line.startswith("Rewrite 4: not declined")
+        assert "503" in line
+        assert rewrite_agent.given_up() == [given_up(4, reason)]
+    asked = len(rewrite_agent.model.requests)
+
+    again = rewrite_agent.run()
+
+    assert (again.code, again.out) == (code, "")
+    [line] = again.err.splitlines()
+    assert line.startswith("Rewrite 4: declined")
+    assert reason in line
+    assert backend.declined == [{"id": 4, "reason": reason}] * 3
+    assert len(rewrite_agent.model.requests) == asked
+    assert rewrite_agent.given_up() == []
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        error(400, "invalid_request"),
+        error(401, "invalid_token"),
+        error(429, "too_many_requests"),
+        error(503, "newsletter_disabled"),
+        error(404, "unknown_request"),
+        # A backend from before the route.
+        httpx.Response(404, json={"message": "Route not found", "error": "Not Found"}),
+        error(409, "wrong_status"),
+        httpx.Response(409, text="<html>"),
+        httpx.Response(302, headers={"Location": "https://other.example.com/"}),
+        without_answer,
+    ],
+)
+def test_a_decline_that_fails_does_not_stop_the_next(
+    rewrite_agent: RewriteAgent, answer: httpx.Response | Callable[[], httpx.Response]
+) -> None:
+    """(specs/003 V14)"""
+    backend = rewrite_agent.backend
+    backend.rewrites = [rewrite(4), rewrite(5)]
+    backend.decline_answers = [answer]
+    rewrite_agent.model.replies = [BAD, BAD, REWRITTEN]
+    ended = rewrite_agent.run()
     assert (ended.code, ended.out) == (1, "5\n")
     [line] = ended.err.splitlines()
-    assert line.startswith("Rewrite 4: given up")
-    assert rewrite_agent.given_up() == [4]
+    assert line.startswith("Rewrite 4: not declined")
+    assert "MESSAGE" not in line
+    assert len(backend.declined) == 1
+    assert rewrite_agent.given_up() == [given_up(4)]
 
-    asked = len(rewrite_agent.model.requests)
-    again = rewrite_agent.run()
-    assert (again.code, again.out) == (0, "")
-    [line] = again.err.splitlines()
-    assert line.startswith("Rewrite 4: skipped")
-    assert len(rewrite_agent.model.requests) == asked
+
+def test_a_decline_nobody_answers_in_time_does_not_stop_the_next(
+    rewrite_agent: RewriteAgent, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(specs/003 V14)"""
+    monkeypatch.setattr(backend_module, "BACKEND_SECONDS", 0.5)
+    release = threading.Event()
+
+    def wait() -> httpx.Response:
+        release.wait(30)
+        return httpx.Response(500)
+
+    rewrite_agent.backend.rewrites = [rewrite(4), rewrite(5)]
+    rewrite_agent.backend.decline_answers = [wait]
+    rewrite_agent.model.replies = [BAD, BAD, REWRITTEN]
+    try:
+        ended = rewrite_agent.run()
+    finally:
+        release.set()
+    assert (ended.code, ended.out) == (1, "5\n")
+    assert "did not answer within" in ended.err
+    assert rewrite_agent.given_up() == [given_up(4)]
+
+
+def test_a_rewrite_closed_before_its_decline_is_dropped(rewrite_agent: RewriteAgent) -> None:
+    """(specs/003 V14)"""
+    backend = rewrite_agent.backend
+    backend.rewrites = [rewrite(4), rewrite(5)]
+
+    def taken_back() -> httpx.Response:
+        backend.close(4)
+        return error(409, "already_drafted")
+
+    backend.decline_answers = [taken_back]
+    rewrite_agent.model.replies = [BAD, BAD, REWRITTEN]
+    ended = rewrite_agent.run()
+    assert (ended.code, ended.out) == (0, "5\n")
+    [line] = ended.err.splitlines()
+    assert line.startswith("Rewrite 4: dropped")
+    assert rewrite_agent.given_up() == []
 
 
 def test_a_model_that_fails_gives_nothing_up(
@@ -771,6 +900,7 @@ def test_a_model_that_fails_gives_nothing_up(
     first, second = ended.err.splitlines()
     assert first.startswith("Rewrite 4: not answered")
     assert second.startswith("Rewrite 5: not answered")
+    assert rewrite_agent.backend.declined == []
     assert rewrite_agent.given_up() == []
 
 
@@ -784,13 +914,41 @@ def test_a_missing_state_file_is_created(rewrite_agent: RewriteAgent) -> None:
     assert json.loads(rewrite_agent.state.read_text()) == {"backend": BACKEND, "givenUp": []}
 
 
-def test_an_id_no_longer_open_is_forgotten(rewrite_agent: RewriteAgent) -> None:
+def test_a_rewrite_no_longer_open_is_forgotten(rewrite_agent: RewriteAgent) -> None:
     """(specs/003 V16)"""
-    rewrite_agent.state.write_text(json.dumps({"backend": BACKEND, "givenUp": [2, 3]}))
+    saved = {"backend": BACKEND, "givenUp": [given_up(2), given_up(3)]}
+    rewrite_agent.state.write_text(json.dumps(saved))
     rewrite_agent.backend.rewrites = [rewrite(3), rewrite(4)]
+    rewrite_agent.backend.decline_answers = [error(503, "unavailable")]
     ended = rewrite_agent.run()
-    assert (ended.code, ended.out) == (0, "4\n")
-    assert rewrite_agent.given_up() == [3]
+    assert (ended.code, ended.out) == (1, "4\n")
+    assert rewrite_agent.backend.declined == [given_up(3)]
+    assert rewrite_agent.given_up() == [given_up(3)]
+
+
+def test_a_rewrite_is_in_the_file_when_its_decline_is_sent(rewrite_agent: RewriteAgent) -> None:
+    """So a run killed there forgets nothing. (specs/003 V16)"""
+    held: list[list[dict[str, Any]]] = []
+
+    def look() -> httpx.Response:
+        held.append(rewrite_agent.given_up())
+        return httpx.Response(200, json={"id": 1, "status": "in_review"})
+
+    rewrite_agent.backend.decline_answers = [look]
+    rewrite_agent.model.replies = [BAD, BAD]
+    assert rewrite_agent.run().code == 0
+    assert held == [[given_up(4)]]
+    assert rewrite_agent.given_up() == []
+
+
+def test_a_rewrite_given_up_is_never_written_again(rewrite_agent: RewriteAgent) -> None:
+    """Even if the backend keeps open what it says is closed. (specs/003 V16)"""
+    rewrite_agent.backend.decline_answers = [error(409, "already_drafted")] * 2
+    rewrite_agent.model.replies = [BAD, BAD]
+    for _ in range(2):
+        assert rewrite_agent.run().code == 0
+    assert len(rewrite_agent.model.requests) == 2
+    assert rewrite_agent.given_up() == [given_up(4)]
 
 
 @pytest.mark.parametrize("step", ["fsync", "replace"])
@@ -798,9 +956,9 @@ def test_a_state_write_that_fails_ends_the_run(
     rewrite_agent: RewriteAgent, monkeypatch: pytest.MonkeyPatch, step: str
 ) -> None:
     """(specs/003 V16)"""
-    whole = json.dumps({"backend": BACKEND, "givenUp": [3]})
+    whole = json.dumps({"backend": BACKEND, "givenUp": []})
     rewrite_agent.state.write_text(whole)
-    rewrite_agent.backend.rewrites = [rewrite(3), rewrite(4), rewrite(5)]
+    rewrite_agent.backend.rewrites = [rewrite(4), rewrite(5)]
     rewrite_agent.model.replies = [BAD, BAD, REWRITTEN]
 
     def fail(*_: object, **__: object) -> None:
@@ -811,7 +969,8 @@ def test_a_state_write_that_fails_ends_the_run(
 
     assert (ended.code, ended.out) == (1, "")
     assert "could not be written" in ended.err
-    assert "Rewrite 4: given up" in ended.err
+    assert "Rewrite 4: not declined" in ended.err
+    assert rewrite_agent.backend.declined == []
     assert rewrite_agent.state.read_text() == whole
     assert len(rewrite_agent.model.requests) == 2
     left = {file.name for file in rewrite_agent.state.parent.iterdir()}

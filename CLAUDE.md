@@ -30,9 +30,10 @@ only.
   LangGraph (ADR-0001). `rewriter.py` says what a rewrite is asked with, and its rules.
 - `backend.py` is the one connection to the approval service, for any kind of
   draft; the token stays in it. `context.py` checks what it answers.
-- `rewrites.py` answers every open rewrite, `state.py` remembers those given up
-  and locks out a second run, and `staffs_words.py` works out what staff's words
-  let a rewrite state. `checks.py` holds the checks of both commands.
+- `rewrites.py` answers or declines every open rewrite, `state.py` remembers the
+  declines that may not have arrived and locks out a second run, and
+  `staffs_words.py` works out what staff's words let a rewrite state. `checks.py`
+  holds the checks of both commands.
 - `deadline.py` limits the wait for the blog and the model, retries included.
 - `tests/conftest.py` replaces both with doubles and fails a test that connects.
 - `evals/` calls a real model with invented posts and rewrites. Only a person

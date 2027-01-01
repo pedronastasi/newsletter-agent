@@ -45,7 +45,10 @@ def _parser() -> argparse.ArgumentParser:
     )
     rewrites.add_argument("--facts", type=Path, required=True, help="the JSON file of facts")
     rewrites.add_argument(
-        "--state", type=Path, required=True, help="the JSON file of the rewrites given up"
+        "--state",
+        type=Path,
+        required=True,
+        help="the JSON file of declines that may not have arrived",
     )
     rewrites.add_argument(
         "--model", help=f"<provider>:<model>, as LangChain names them; or set {MODEL_VARIABLE}"

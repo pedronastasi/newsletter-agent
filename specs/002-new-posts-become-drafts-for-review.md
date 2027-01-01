@@ -174,9 +174,9 @@ it.
 
 The body is the one of spec 003, with
 `"source": { "kind": "post", "postId": 42 }`. Each answer means what the table
-there says, a 409 `already_drafted` being a post that has its draft. So does the
-rule that a submission with no answer is not sent again: the next run reads in
-the context what became of it.
+there says, a 409 `already_drafted` being a post that has its draft, and a 400
+giving the post up, as below. So does the rule that a submission with no answer
+is not sent again: the next run reads in the context what became of it.
 
 A 422 is the first when the post was not in `retries` in the context read before
 it. The agent then reads the context again. If the post is now in `retries`, the
@@ -205,11 +205,14 @@ smaller one behind it does not jump ahead, whatever kind of draft it is.
 ## A post the agent cannot draft is given up and skipped
 
 The backend takes a decline for a rewrite only. A post is therefore given up in
-the state file, for the reasons of spec 003: two drafts of one submission refused
-by the agent's own checks, a model that declines, or a 400. A post that is
-protected, without text or too long is given up too. Trying it again would call
-no model, but every run would end with code 1 for a post nobody may ever change,
-and people learn to ignore a code that is always 1.
+the state file alone, for the reasons of spec 003: two drafts of one submission
+refused by the agent's own checks, a model that declines, or a 400. That run ends
+with code 1. Later runs skip the post with a line on standard error, and that
+alone does not change their code.
+
+A post that is protected, without text or too long is given up too. Trying it
+again would call no model, but every run would end with code 1 for a post nobody
+may ever change, and people learn to ignore a code that is always 1.
 
 A model that fails or does not answer in time gives nothing up.
 
@@ -221,13 +224,15 @@ A model that fails or does not answer in time gives nothing up.
 }
 ```
 
-The rules of the state file are those of spec 003, with these differences:
+The state file is the one of spec 003 in how it is created, checked and written,
+and in what a write that fails does. It differs in these points:
 
 - It belongs to one blog as well, since another has posts with the same ids. A
   file that names another blog ends the run with code 2.
 - Under `givenUp` are the kinds of draft. One that is missing is empty, so that a
   file from before a kind existed still works. One that is unknown is an error.
-- An id is removed once it is in `draftedPostIds`.
+- It holds ids without a reason, since none is declined. An id is removed once it
+  is in `draftedPostIds`.
 
 Staff do not see that a post was given up: only standard error says so. They can
 still ask for an email about it. To have the agent try again by itself, whoever
@@ -272,17 +277,18 @@ are doubles, and every text is invented and in English.
    post once. When the context read in between no longer has the post in
    `retries`, the model is not called. A post in `retries` at the start goes
    before the new ones, is written with its reasons and submitted once.
-10. **V10** — A second 422, a 409, a 400, a 401, a 503 and a timeout do to a post
-    what spec 003 V13 to V15 say of a rewrite, the state file included.
+10. **V10** — A second 422, a 409, a 401, a 503 and a timeout do to a post what
+    spec 003 V13 and V14 say of a rewrite, the state file included.
 11. **V11** — With four new posts whose every submission needs two drafts and is
     refused once, the third is the last to be written, after exactly 12 calls.
     The fourth is reported as left, and the next run starts with it. With 3 calls
     left, a new post is not started; with 2, one in `retries` is.
 12. **V12** — A model that fails gives nothing up, its call counts, and the next
     post is tried. The code is 1.
-13. **V13** — Two refused drafts and a model that declines each put the id under
-    `posts` in the state file, and the next run skips it with code 0. The id
-    leaves the file once it is in `draftedPostIds`.
+13. **V13** — Two refused drafts, a model that declines and a 400 each put the id
+    under `posts` in the state file, go on to the next post and end with code 1.
+    Nothing is declined, and the next run skips it with code 0. The id leaves the
+    file once it is in `draftedPostIds`.
 14. **V14** — A run of `drafts` and one of `rewrites`, each with its own state
     file, work at the same time. A second `drafts` with the same file makes no
     request and ends with code 0.

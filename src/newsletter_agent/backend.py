@@ -19,6 +19,9 @@ BACKEND_SECONDS = 60.0
 LARGEST_ANSWER = 2_000_000
 SHORTEST_TOKEN = 32
 
+# Why the agent could not write a rewrite. The backend takes no other reason.
+type DeclineReason = Literal["model_declined", "checks_refused", "submission_invalid"]
+
 # Why the backend refused a draft. It may add a code, which is still a refusal.
 type Code = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]{1,50}$")]
 
@@ -79,19 +82,33 @@ class Backend:
             return Submitted("accepted")
         if status == httpx.codes.BAD_REQUEST:
             return Submitted("malformed")
-        try:
-            if status == httpx.codes.UNPROCESSABLE_ENTITY:
+        if status == httpx.codes.UNPROCESSABLE_ENTITY:
+            try:
                 refused = _RefusedDraftBody.model_validate_json(body).error
+            except ValidationError:
+                pass  # An answer nobody described, like any other status.
+            else:
                 return Submitted("refused", tuple(refused.reasons))
-            if status in (httpx.codes.NOT_FOUND, httpx.codes.CONFLICT):
-                code = _FaultBody.model_validate_json(body).error.code
-                if status == httpx.codes.NOT_FOUND and code == "unknown_request":
-                    return Submitted("unknown_request")
-                if status == httpx.codes.CONFLICT and code == "already_drafted":
-                    return Submitted("already_drafted")
-        except ValidationError:
-            pass  # An answer nobody described, like any other status.
+        if status == httpx.codes.NOT_FOUND and _fault_code(body) == "unknown_request":
+            return Submitted("unknown_request")
+        if _is_already_drafted(status, body):
+            return Submitted("already_drafted")
         raise RunError(f"The backend answered the submission with the status {status}.")
+
+    def decline(
+        self, rewrite_id: int, reason: DeclineReason
+    ) -> Literal["declined", "already_drafted"]:
+        """Say that a rewrite cannot be written. Safe to repeat, unlike a submission."""
+        status, body = self._ask(
+            "POST",
+            "/api/newsletter-agent/declined-rewrites",
+            {"id": rewrite_id, "reason": reason},
+        )
+        if status == httpx.codes.OK:
+            return "declined"
+        if _is_already_drafted(status, body):
+            return "already_drafted"
+        raise RunError(f"The backend answered the decline with the status {status}.")
 
     def _ask(self, method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, bytes]:
         try:
@@ -126,6 +143,18 @@ class Backend:
                 if len(held) > LARGEST_ANSWER:
                     raise RunError(f"The backend's answer is over {LARGEST_ANSWER:,} bytes.")
             return response.status_code, bytes(held)
+
+
+def _fault_code(body: bytes) -> str | None:
+    """The code of an error, unless its body is one nobody described."""
+    try:
+        return _FaultBody.model_validate_json(body).error.code
+    except ValidationError:
+        return None
+
+
+def _is_already_drafted(status: int, body: bytes) -> bool:
+    return status == httpx.codes.CONFLICT and _fault_code(body) == "already_drafted"
 
 
 def _checked_address(address: str | None) -> str:

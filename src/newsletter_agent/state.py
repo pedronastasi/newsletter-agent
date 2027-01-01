@@ -1,4 +1,4 @@
-"""Remembers the rewrites that were given up, and lets one run at a time use the file."""
+"""Remembers the rewrites given up, and lets one run at a time use the file."""
 
 import importlib
 import os
@@ -9,6 +9,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from newsletter_agent.backend import DeclineReason
 from newsletter_agent.errors import RunError, UsageError, listed_rules
 from newsletter_agent.facts import Strict
 from newsletter_agent.store import written_beside
@@ -18,9 +19,14 @@ class AnotherRunError(Exception):
     """Another run is using the state file."""
 
 
+class _GivenUp(Strict):
+    id: int
+    reason: DeclineReason
+
+
 class _Saved(Strict):
     backend: str
-    given_up: list[int]
+    given_up: list[_GivenUp]
 
 
 def _file_locks() -> Any:  # noqa: ANN401 - a module that only some systems have
@@ -56,13 +62,13 @@ def only_run(path: Path) -> Iterator[None]:
 
 
 class State:
-    """The ids given up at one backend, on disk as soon as they change."""
+    """Why each rewrite was given up at one backend, on disk as soon as it changes."""
 
     def __init__(self, path: Path, backend: str) -> None:
         """Read the file, or create it on the first run."""
         self._path = path
         self._backend = backend
-        self._given_up: frozenset[int] = frozenset()
+        self._given_up: dict[int, DeclineReason] = {}
         try:
             text = path.read_text(encoding="utf-8")
         except FileNotFoundError:
@@ -81,19 +87,18 @@ class State:
             raise UsageError("The state file belongs to another backend. Name another file.")
         if not (os.access(path, os.W_OK) and os.access(path.parent, os.W_OK | os.X_OK)):
             raise UsageError("The state file cannot be written.")
-        self._given_up = frozenset(saved.given_up)
+        self._given_up = {it.id: it.reason for it in saved.given_up}
 
-    @property
-    def given_up(self) -> frozenset[int]:
-        return self._given_up
+    def given_up(self, rewrite_id: int) -> DeclineReason | None:
+        return self._given_up.get(rewrite_id)
 
-    def give_up(self, rewrite_id: int) -> None:
-        self._change(self._given_up | {rewrite_id})
+    def give_up(self, rewrite_id: int, reason: DeclineReason) -> None:
+        self._change({**self._given_up, rewrite_id: reason})
 
     def forget_all_but(self, open_ids: Collection[int]) -> None:
-        self._change(self._given_up.intersection(open_ids))
+        self._change({it: why for it, why in self._given_up.items() if it in open_ids})
 
-    def _change(self, given_up: frozenset[int]) -> None:
+    def _change(self, given_up: dict[int, DeclineReason]) -> None:
         if given_up == self._given_up:
             return
         try:
@@ -104,8 +109,9 @@ class State:
             ) from error
         self._given_up = given_up
 
-    def _write(self, given_up: frozenset[int]) -> None:
-        saved = _Saved.model_validate({"backend": self._backend, "givenUp": sorted(given_up)})
+    def _write(self, given_up: dict[int, DeclineReason]) -> None:
+        listed = [{"id": it, "reason": given_up[it]} for it in sorted(given_up)]
+        saved = _Saved.model_validate({"backend": self._backend, "givenUp": listed})
         with written_beside(self._path, saved.model_dump_json(by_alias=True) + "\n") as finished:
             finished.replace(self._path)
 
