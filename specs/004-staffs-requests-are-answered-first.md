@@ -8,8 +8,8 @@ adr: [0001]
 
 Defines how `newsletter-agent drafts` answers the emails staff ask for at the
 backend: about a post, a course or a promotion. It needs spec 002, whose run,
-limit of calls, second tries and state file it extends, and spec 003. Ideas of
-the agent's are in spec 005.
+limit of calls, second tries, declines and state file it extends, and spec 003.
+Ideas of the agent's are in spec 005.
 
 The reflexive approach writes about a course from what the backend sends: its
 name, its prices and a note that may be empty. A model asked for eight
@@ -101,31 +101,46 @@ ended, and the checks refuse both.
 
 ## A request that cannot be read waits, and costs nothing
 
-| What is wrong                                                                                                                | What the agent does |
-| ---------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| No post at the address, or the blog does not answer                                                                          | It waits            |
-| The course is not in `courses`, or has no products: it is not on sale                                                        | It waits            |
-| A page of the course cannot be read: no result, another `link`, or no answer                                                 | It waits            |
-| The address is not on the blog's host, or breaks another rule of spec 001 for one: not `https`, a user name, a port, no slug | Gives it up         |
-| The post or a page is protected or has no text, or the texts are over the limit                                              | Gives it up         |
-| The reasons for which spec 002 gives a post up                                                                               | Gives it up         |
+| What is wrong                                                                                                                | What the agent does             |
+| ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| The address is not on the blog's host, or breaks another rule of spec 001 for one: not `https`, a user name, a port, no slug | Declines it, `invalid_address`  |
+| No post at the address, or the blog does not answer                                                                          | It waits                        |
+| The course is not in `courses`, or has no products: it is not on sale                                                        | It waits                        |
+| A page of the course cannot be read: no result, another `link`, or no answer                                                 | It waits                        |
+| The post or a page is protected                                                                                              | Declines it, `source_protected` |
+| The post or a page has no text                                                                                               | Declines it, `source_empty`     |
+| The texts are over the limit                                                                                                 | Declines it, `source_too_long`  |
+
+When several are true, the first in the table counts. The address is checked
+before anything is read, so a bad one never waits. A request with one page that
+may come back and another that is protected does wait, since a decline is final.
 
 "Waits" means that it is reported as not answered, the run goes on and ends with
 code 1, and the next run tries again. The model is not called. Writing from the
 pages that could be read was rejected: the email would leave out one way to take
 the course without saying so (C4).
 
-Spec 002 gives up a post nobody can write about, so that the code does not stay
-at 1. A request that waits keeps it at 1 on purpose. Someone asked for that
-email, and the backend has no way to tell them why it does not come.
+A request that waits is not declined: that would end it, and the course may be on
+sale tomorrow. It keeps the code at 1 on purpose. Someone asked for that email,
+and the backend has no way yet to tell them that it waits.
 
 A blog that fails while a request is read does not stop the run, since a request
 about a course or a promotion does not need it. The posts of spec 002 then find
 out for themselves.
 
-The ids given up are in the state file under `requests`, beside `posts`, and one
-is removed when it is no longer in `requests` or `retries`. Staff keep seeing
-such a request as not answered, until they reject it and ask in other words.
+## A request the agent cannot write is declined, and staff read why
+
+A request is also given up for the reasons spec 002 gives for a post that come
+from the model or from a 400, with the same codes. The decline is that of spec
+002 with the source of a request, `{ "kind": "request", "id": 7 }`, and so are
+its answers and the exit codes. A 409 is a request that staff rejected, or that
+is already closed. A 404 `unknown_request` is "anything else" there.
+
+The state file holds it under `requests`, beside `posts`, as an `id` and one of
+the seven reasons. It is removed once it is in neither `requests` nor `retries`
+of the context. Until then it is declined again and never written, as spec 002
+says. Staff read the reason, and ask again with a new request, which has another
+id.
 
 ## The note is followed, and widens the checks
 
@@ -174,16 +189,20 @@ the backend are doubles, and every text is invented and in English.
    its modality, as plain text and apart from the rules and the note. Two
    products with one `url` are read once. A promotion reads no page and has no
    material.
-5. **V5** — Each fault that waits calls the model for nothing, gives nothing up,
-   lets the next request through and ends with code 1, and the next run tries
-   again. One unreadable page of two is such a fault.
-6. **V6** — Each fault that is given up calls the model for nothing and puts the
-   id under `requests` in the state file, an `http` address, one with a user
-   name and one with a port included. That run ends with code 1. So do two
-   refused drafts, a model that declines and a 400, after their calls. The next
-   run skips it with code 0. An id no longer open leaves the file.
+5. **V5** — Each fault that waits calls the model for nothing, declines nothing,
+   leaves the state file as it was, lets the next request through and ends with
+   code 1, and the next run tries again. One unreadable page of two is such a
+   fault, also when the other is protected.
+6. **V6** — Each other fault of the table is declined with its own code, a
+   `request` source and no call to the model, an `http` address, one with a user
+   name and one with a port included. So are two refused drafts, a model that
+   declines and a 400, after their calls. The code is 1 for the 400 and 0 for the
+   rest. The request is under `requests` in the state file, with its reason, when
+   the decline is sent, and leaves it once it is no longer open. Each answer to
+   the decline does what spec 002 V16 says of a post.
 7. **V7** — A state file with `posts` and no `requests` is read as one with no
-   request given up.
+   request given up. One with a request that has no reason, or an unknown one,
+   ends with code 2 and no request to the backend.
 8. **V8** — A percentage, an offer word, a price, a bare number and an address
    on one of the `sites` are accepted when the note has them, and refused when
    only the post or a page does. An address of another host in the note is
