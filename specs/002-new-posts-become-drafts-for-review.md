@@ -103,7 +103,10 @@ blog's own time, and a post of that very day counts. The number of pages comes
 from the `X-WP-TotalPages` header. Without that header, or with more than 10
 pages, the list cannot be known to be whole. No new post is then drafted in this
 run, which ends with code 1 (C4).
-Whoever runs the backend then moves `postsFrom` forward.
+
+Nothing moves `postsFrom` by itself, least of all a run that failed. Once the
+blog nears 1,000 posts since that day, a person sets a later one at the backend,
+no later than the oldest post that still has no draft.
 
 Each entry holds a whole number as `id`, a date and time as `date`, and a `link`
 that is `https` on the blog's host. One that does not is a broken list, with the
