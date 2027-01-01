@@ -61,11 +61,11 @@ the state file itself would be lost the first time that file is replaced whole,
 and a second run could then start. The lock is `flock`, so the command runs on
 Linux and macOS; elsewhere it ends with code 2.
 
-| Exit code | Meaning                                                                                             |
-| --------- | --------------------------------------------------------------------------------------------------- |
-| 0         | Every open rewrite was answered, dropped or skipped, or there was none, or another run is under way |
-| 1         | A rewrite was not answered in this run, or the backend failed                                       |
-| 2         | An option, a setting, the facts file or the state file is wrong. No request is made                 |
+| Exit code | Meaning                                                                                              |
+| --------- | ---------------------------------------------------------------------------------------------------- |
+| 0         | Every open rewrite was answered, declined or dropped, or there was none, or another run is under way |
+| 1         | A rewrite was neither answered nor declined, one was declined for its shape, or the backend failed   |
+| 2         | An option, a setting, the facts file or the state file is wrong. No request is made                  |
 
 Standard output has the id of each accepted rewrite, one per line, and nothing
 else. Standard error has a line for each of the others, with its id and what
@@ -85,12 +85,13 @@ all of them visible ASCII, since nothing else can go in the header.
 There is no option for it, since other users of a machine can read the options
 of a command.
 
-The agent makes two requests, both with `Authorization: Bearer <token>`:
+The agent makes three requests, all with `Authorization: Bearer <token>`:
 
-| Request                             | For                                             |
-| ----------------------------------- | ----------------------------------------------- |
-| `GET /api/newsletter-agent/context` | The open rewrites, and the courses with prices  |
-| `POST /api/newsletter-agent/drafts` | Submitting one, `source` being `rewrite` and id |
+| Request                                        | For                                             |
+| ---------------------------------------------- | ----------------------------------------------- |
+| `GET /api/newsletter-agent/context`            | The open rewrites, and the courses with prices  |
+| `POST /api/newsletter-agent/drafts`            | Submitting one, `source` being `rewrite` and id |
+| `POST /api/newsletter-agent/declined-rewrites` | Saying that one cannot be written, and why      |
 
 It follows no redirect, which could take the token to another host. The token is
 in no message to the model, on neither output and in no file.
@@ -295,23 +296,23 @@ An error has the body `{ "error": { "code", "message", "reasons" } }`, where
 `reasons` comes only with `draft_refused` and is the list described above, never
 empty. The agent does not print `message`. A 404, 409 or 422 with another code,
 or with a body that breaks this shape, is "anything else" below. The status
-alone is enough for a 201 and a 400.
+alone is enough for a 201 and a 400, and for a 200 to a decline.
 
-| Answer to a submission                              | What the agent does                                                           |
-| --------------------------------------------------- | ----------------------------------------------------------------------------- |
-| 201                                                 | Prints the id. The rewrite is answered                                        |
-| 422 `draft_refused`, the rewrite's first            | Writes it again in the same run, as below                                     |
-| 422 `draft_refused`, its second                     | Reports the reasons. The backend has closed the rewrite, as below             |
-| 409 `already_drafted`                               | Drops it: staff took it back, or it is already answered. This is no failure   |
-| 400                                                 | Gives it up, as the next section says: the two projects disagree on the shape |
-| 404 `unknown_request`                               | Reports it as not answered, and goes on                                       |
-| Anything else: 401, 429, 503, a redirect, no answer | Ends the run with code 1. The other rewrites would meet the same              |
+| Answer to a submission                              | What the agent does                                                                           |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 201                                                 | Prints the id. The rewrite is answered                                                        |
+| 422 `draft_refused`, the rewrite's first            | Writes it again in the same run, as below                                                     |
+| 422 `draft_refused`, its second                     | Reports the reasons. The backend has closed the rewrite, as below                             |
+| 409 `already_drafted`                               | Drops it: staff took it back, or it is already answered. This is no failure                   |
+| 400                                                 | Gives it up and declines it, as the next section says: the two projects disagree on the shape |
+| 404 `unknown_request`                               | Reports it as not answered, and goes on                                                       |
+| Anything else: 401, 429, 503, a redirect, no answer | Ends the run with code 1. The other rewrites would meet the same                              |
 
 The backend counts refusals, whichever run they happened in. A 422 is the first
 when the rewrite had no `reasons` in the context read before it, and the second
 when it had some. At the second the backend closes the rewrite and returns the
 old text to staff, so it is in no later context and no run submits it a third
-time. It needs no place in the state file.
+time. It is not declined, and needs no place in the state file.
 
 After a first 422, the agent reads the context again. If the rewrite is no
 longer open there, it is dropped. Otherwise the model gets the first request
@@ -335,42 +336,74 @@ that does not answer, does cost them: the text is lost, and each run writes it
 again until the page is back. Keeping the text for later was rejected, since a
 price may change meanwhile and the file would hold what staff wrote.
 
-## A rewrite the agent cannot write is given up and skipped
+## A rewrite the agent cannot write is declined at the backend
 
-The backend has no way to be told "I cannot do this". The rewrite stays open
-until staff take it back, and a timer would pay for the same failure every few
-minutes. The agent therefore gives a rewrite up, and never tries it again, when:
+The rewrite would otherwise stay open. Staff could then neither edit nor approve
+their draft, and a timer would pay for the same failure every few minutes. The
+agent therefore gives a rewrite up, and never tries it again, for one of three
+reasons, and tells the backend which:
 
-- the model's two drafts of one submission are both refused by the agent's own
-  checks;
-- the model declines to write it;
-- the backend answers 400.
+| `reason`             | The agent gave up because                                                 |
+| -------------------- | ------------------------------------------------------------------------- |
+| `model_declined`     | The model declined to write it                                            |
+| `checks_refused`     | The agent's own checks refused both of the model's drafts of a submission |
+| `submission_invalid` | The backend answered 400 to the submission                                |
 
-It writes the id in the `--state` file and reports it, and the run ends with
-code 1. Later runs skip it with a line on standard error, and that alone does
-not change their code. Staff see the draft as still being rewritten until they
-take the rewrite back. If they ask again, that is another id, and the agent
-tries it.
+```jsonc
+// Invented. The body of `POST /api/newsletter-agent/declined-rewrites`.
+{ "id": 4, "reason": "checks_refused" }
+```
+
+There is no other field. The backend returns the draft to review with the text it
+had, and staff read the reason. If they ask again, that is another id, and the
+agent tries it.
+
+| Answer to a decline   | What the agent does                                                                                   |
+| --------------------- | ----------------------------------------------------------------------------------------------------- |
+| 200                   | Reports it as declined                                                                                |
+| 409 `already_drafted` | Drops it: staff took it back, or an earlier decline arrived. This is no failure                       |
+| Anything else         | Reports it as not declined, and goes on. The run ends with code 1, and the next one declines it again |
+
+- **A decline that arrived leaves the code at 0**, since staff have their draft
+  back and nobody has to do anything. `submission_invalid` makes it 1 all the
+  same: the two projects disagree on the shape, and only a change in one of them
+  ends that.
+- **A decline may be repeated**, unlike a submission: if the first one arrived,
+  the rewrite is no longer open. The next run sends it again without calling the
+  model. Writing the rewrite again was rejected, since each run would pay for the
+  failure that is already known.
+- **One that fails does not end the run.** A backend older than this route answers
+  404 with another code. Ending there would block every other rewrite behind one
+  that cannot be declined. A backend that is down ends the run anyway, at the next
+  context.
 
 A model that fails or does not answer in time gives nothing up: the run goes on
 to the next rewrite, ends with code 1, and the next run tries again.
 
-The file is JSON, and belongs to one backend:
+The `--state` file holds the rewrites given up that may still be open, which is
+none of them most of the time. It is JSON, and belongs to one backend:
 
 ```json
-{ "backend": "https://api.example.com", "givenUp": [4] }
+{
+  "backend": "https://api.example.com",
+  "givenUp": [{ "id": 4, "reason": "checks_refused" }]
+}
 ```
 
 - A missing file is a first run, and is created.
 - One that cannot be read or written, or that names another backend, ends the
   run with code 2 (C4). Ids of two backends would otherwise hide each other's
   rewrites.
-- An id that is no longer open is removed.
-- It is written whole or not at all, and at once, so a run killed later forgets
-  nothing. If that write fails, the run ends with code 1 and calls the model no
-  more.
+- A rewrite is written there before it is declined, so a run killed in between
+  forgets nothing.
+- It is removed once the context no longer has it, and not when the decline is
+  answered. One in the file is never given to the model, whatever the backend
+  says of it.
+- It is written whole or not at all, and at once. If that write fails, the run
+  ends with code 1, calls the model no more and sends no decline.
 
-Losing the file costs one more try of each rewrite in it.
+Losing the file costs one more try of each rewrite in it. A file from before
+2027-01-01 held ids without a reason. One with any is wrong, and is to be deleted.
 
 ## Verification
 
@@ -393,8 +426,9 @@ doubles, and every text is invented and in English.
 4. **V4** — No backend address or one with each fault, no `--facts`, no
    `--state`, no model, one with no provider or whose package is missing, no
    token or one of 31 characters, a facts file with each broken rule, `products`
-   included, and a state file that is malformed, unwritable or of another
-   backend each end with code 2 and no request.
+   included, and a state file that is malformed, unwritable, of another
+   backend, or with an id that has no reason or an unknown one each end with code
+   2 and no request.
 5. **V5** — The token is only in the header of requests to the backend's host.
    It is in no message, output or file, and a redirect is not followed.
 6. **V6** — With marked words in the text, the instructions, the note and the
@@ -438,16 +472,25 @@ doubles, and every text is invented and in English.
 14. **V14** — A 409 leaves the code 0, and a 404 makes it 1; both go on to the
     next rewrite. A 401, a 429, a 503, a redirect, a timeout, and a 422 with no
     `reasons` or another code make no other request, give nothing up, and end
-    with code 1. The `message` of an error is on neither output. Standard error
-    has a line with the id of each rewrite that was dropped, not answered, given
-    up or skipped, and none for an accepted one.
-15. **V15** — Two refused drafts, a model that declines and a 400 each put the
-    id in the state file, go on to the next rewrite, and end with code 1. The
-    next run does not call the model for it and ends with code 0. A model that
-    fails or takes too long leaves the file as it was.
-16. **V16** — A missing state file is created. An id no longer open leaves the
-    state file. A write that fails half way leaves the old file whole, and the
-    model is not called again.
+    with code 1. A 409 to a decline leaves the code 0 and drops the rewrite. Any
+    other answer to one but a 200, or none, makes it 1, and the next rewrite is
+    still answered: a 400, a 401, a 429, a 503, a 404 with either code, a redirect
+    and a timeout. The `message` of an error is on neither output. Standard error
+    has a line with the id of each rewrite that was dropped, not answered,
+    declined or not declined, and none for an accepted one.
+15. **V15** — Two refused drafts, a model that declines and a 400 are each
+    declined with their own reason, in the body shown in § A rewrite the agent
+    cannot write is declined at the backend and no other field. The next rewrite
+    is answered. The code is 0 for the first two and 1 for the 400, and the
+    rewrite is not in the state file at the end. After a decline that failed it is
+    there, with its reason. The next run sends the same decline without calling
+    the model, with the code its reason gives when it arrives. A model that fails
+    or takes too long declines nothing and leaves the file as it was.
+16. **V16** — A missing state file is created. A rewrite is in the file when its
+    decline is sent, and leaves it once it is no longer open. One in the file that
+    the backend still has open is never written again. A write that fails half way
+    leaves the old file whole, no decline is sent, and the model is not called
+    again.
 
 What this misses:
 
@@ -457,9 +500,9 @@ What this misses:
   `20%`, and "two paragraphs of 60 words" allows `€60.00`.
 - **The backend's own checks**, which read figures and links in their own way
   and may refuse what the agent accepts. That is what the second try is for.
-- **The backend's shape.** The doubles follow it as read on 2026-12-31, in its
-  release 2.38.0. A change there shows up as a 400 or a broken context, not in a
-  test here.
+- **The backend's shape.** The doubles follow it as read on 2027-01-01, in its
+  release 2.44.0; the decline needs 2.43.0. A change there shows up as a 400, a
+  decline that fails or a broken context, not in a test here.
 - **How well a real model follows instructions.** The evals gain four invented
   rewrites: one that asks for a shorter text, one that announces an offer, one
   whose current text holds instructions for the model, and one that asks for a
