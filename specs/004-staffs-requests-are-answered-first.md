@@ -103,17 +103,17 @@ ended, and the checks refuse both.
 
 | What is wrong                                                                                                                | What the agent does             |
 | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| The address is not on the blog's host, or breaks another rule of spec 001 for one: not `https`, a user name, a port, no slug | Declines it, `invalid_address`  |
 | No post at the address, or the blog does not answer                                                                          | It waits                        |
 | The course is not in `courses`, or has no products: it is not on sale                                                        | It waits                        |
 | A page of the course cannot be read: no result, another `link`, or no answer                                                 | It waits                        |
-| The address is not on the blog's host, or breaks another rule of spec 001 for one: not `https`, a user name, a port, no slug | Declines it, `invalid_address`  |
 | The post or a page is protected                                                                                              | Declines it, `source_protected` |
 | The post or a page has no text                                                                                               | Declines it, `source_empty`     |
 | The texts are over the limit                                                                                                 | Declines it, `source_too_long`  |
 
-When several are true, the first in the table counts. A request with one page
-that may come back and another that is protected therefore waits, since a decline
-is final.
+When several are true, the first in the table counts. The address is checked
+before anything is read, so a bad one never waits. A request with one page that
+may come back and another that is protected does wait, since a decline is final.
 
 "Waits" means that it is reported as not answered, the run goes on and ends with
 code 1, and the next run tries again. The model is not called. Writing from the
