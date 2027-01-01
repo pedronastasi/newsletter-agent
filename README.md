@@ -30,8 +30,11 @@ flowchart TD
 
 The model writes, and ordinary code checks: no model judges the draft. **Write**
 and **Check** are a LangGraph graph, which asks for a second draft once and then
-stops. LangChain is what lets you choose the provider. A post is only material to
-write about, so an instruction inside one cannot get past the checks.
+stops. LangChain is what lets you choose the provider. A post is only material
+to write about: the model has no tools, and a price, offer or link that an
+instruction in a post adds is refused unless the facts have it. A misleading
+sentence can still pass, and the person who reads the draft is there to catch
+it.
 
 `rewrites` uses the same graph to answer what staff ask for at the backend, until
 nothing is left:
@@ -51,6 +54,10 @@ flowchart TD
     submit -- "its shape is not accepted" --> decline
     decline --> context
 ```
+
+The backend is read again before every submission is written, also after a first
+refusal: a price may have changed, and a request that staff took back is
+dropped.
 
 The charts leave out the other failures. In `rewrites`, when the model fails, or
 the backend refuses a request twice, the run reports it and goes on to the next
