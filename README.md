@@ -107,15 +107,17 @@ write a price for a reader:
 A rewrite may state a price, an offer or a link on your `sites` that staff wrote
 in their request. An accepted one goes back to staff, who approve it or not.
 
-The `--state` file is created on the first run. It holds the requests the agent
-gave up, so that a timer does not pay for the same failure again. Staff take such
-a request back and ask in other words.
+The agent declines a request it cannot write, so staff get their draft back as it
+was, see why, and can ask in other words. The `--state` file is created on the
+first run. It holds the requests whose decline may not have arrived: the next run
+declines them again, and does not pay the model for the same failure. If the
+command calls a file from an older version wrong, delete it.
 
-| Exit code | Meaning                                                                     |
-| --------- | --------------------------------------------------------------------------- |
-| 0         | Nothing is left to answer, or another run is using the state file           |
-| 1         | A request was not answered, or the backend failed                           |
-| 2         | An option, the token, the facts or the state file is wrong; nothing was sent |
+| Exit code | Meaning                                                                                       |
+| --------- | --------------------------------------------------------------------------------------------- |
+| 0         | Nothing is left to answer, or another run is using the state file                             |
+| 1         | A request was neither answered nor declined, or the backend failed or refused a draft's shape |
+| 2         | An option, the token, the facts or the state file is wrong; nothing was sent                  |
 
 Standard output has the id of each accepted rewrite, and standard error a line
 for each of the others. Neither holds any of the email or of staff's words.
