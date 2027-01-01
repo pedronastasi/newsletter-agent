@@ -8,7 +8,7 @@ adr: [0001]
 
 Defines the email `newsletter-agent drafts` proposes without being asked, when
 the backend says an idea is due. It needs spec 002 for the run, its limits and
-the state file, and spec 004 for reading a course's pages. It leaves out how
+its declines, and spec 004 for reading a course's pages. It leaves out how
 often an idea is due, which the backend decides, and ideas about old posts: the
 backend drafts those only when staff ask.
 
@@ -19,11 +19,11 @@ every sentence of it has a page to come from.
 
 These numbers were chosen, not measured. Change them once there is experience:
 
-| Limit                                       | Value          |
-| ------------------------------------------- | -------------- |
-| Calls to the model for one idea, at most    | 5              |
-| Time before an idea given up is tried again | 7 days         |
-| Length of the angle                         | 300 characters |
+| Limit                                    | Value          |
+| ---------------------------------------- | -------------- |
+| Calls to the model for one idea, at most | 5              |
+| Ideas tried in one run                   | 1              |
+| Length of the angle                      | 300 characters |
 
 ## An idea comes last, when the backend says one is due
 
@@ -48,6 +48,9 @@ It goes after every request and post, and only when 5 of the 12 calls are left,
 or 3 for one in `retries`. Otherwise it is left for the next run, as spec 002
 says. It is left too when a request or a post before it did not fit, even if the
 idea would: nothing jumps ahead. Nobody waits for an idea.
+
+A run tries one idea at the most. Once one from an earlier week is closed, the
+context may say that this week's is due: the next run writes that one.
 
 What went wrong with the requests and posts does not hold it back. One that was
 given up, or that waits, is finished for this run. A blog that fails ends the
@@ -77,7 +80,8 @@ the store, but a page that fails would then waste a paid call on every run.
 The model gets the rules, the `key`, name and prices of each course offered, and
 the `recentSubjects`. It answers `{ courseKey, angle }`: one of those keys, and
 what the email would be about, in 1 to 300 characters. Any other answer gives the
-idea up. It is not asked again, so that an idea never takes more than 5 calls.
+idea up, as `checks_refused`. It is not asked again, so that an idea never takes
+more than 5 calls.
 
 Then it writes, up to 4 times as spec 002 says. Each first request holds, in
 messages of their own:
@@ -119,30 +123,39 @@ staff may want to say a thing twice.
 Asking a second model whether the topic is the same was rejected. It costs a
 call for every idea and can be wrong, and staff see the subject at once.
 
-## An idea given up is tried again after seven days
+## An idea given up is declined, and uses up its week
 
-An idea has no id, and the backend goes on saying that one is due. The state file
-therefore keeps when it was given up, in UTC, under `givenUp`:
+An idea is given up for the reasons of spec 002 that come from the model or from
+a 400, and for a pick that cannot be used. It is declined as spec 002 says, with
+the source `{ "kind": "idea" }`:
 
-```json
-{
-  "backend": "https://api.example.com",
-  "blog": "blog.example.com",
-  "givenUp": { "posts": [], "requests": [], "idea": "2027-01-11T09:00:00Z" }
-}
-```
+| `reason`             | The agent gave up because                                            |
+| -------------------- | -------------------------------------------------------------------- |
+| `model_declined`     | The model declined to pick or to write                               |
+| `checks_refused`     | The pick cannot be used, or both drafts of a submission were refused |
+| `submission_invalid` | The backend answered 400 to the submission                           |
 
-It is given up for the reasons of spec 002 that come from the model or from a
-400, and for a pick that cannot be used. That run ends with code 1. For 7 days
-from then, each run skips it with a line on standard error and code 0, and
-neither reads a page nor calls the model for it. After that it is tried again,
-and the time is removed once an idea is accepted. A missing `idea` or a null one
-means that none was given up.
+Staff read the reason, and the backend offers no other for its week. The agent
+therefore counts no days and never decides by itself when to try again. The exit
+codes are those of spec 002. A 409, `already_drafted` or `idea_not_due`, drops
+the idea with code 0: it is already closed.
 
-Never trying again was rejected: unlike a post or a request, next week's idea is
-another one, and may pick another course.
+**A decline of an idea is never repeated.** A post has an id, so declining it
+twice is harmless. An idea has none. If the first decline arrived and its answer
+was lost, a second one could close the idea of a new week, which the agent never
+tried. The state file therefore holds nothing about ideas.
 
-A model that fails or does not answer in time gives nothing up, as before, and
+After a decline that fails or has no answer, the idea is reported as not declined
+and the run ends with code 1. The next run goes by the context alone. If it
+offers no idea, there is nothing left to decline. If it offers one, that idea is picked and
+written anew, and declined only if it is given up too.
+
+That costs up to 5 calls in each run for as long as declines fail. Keeping a mark
+in the state file, and writing no idea until the context stops offering one, was
+rejected: it saves those calls, but after a decline that never arrived there
+would be no more ideas until a person cleared the mark.
+
+A model that fails or does not answer in time declines nothing, as before, and
 the next run tries again.
 
 ## Verification
@@ -158,11 +171,14 @@ are doubles, and every text is invented and in English.
    Its request holds the `recentSubjects` and no page. The writing request holds
    the course picked and its pages, and nothing of another course.
 3. **V3** — With no course on sale the model is not called and the code is 0.
-   With courses on sale and no page readable it is not called, nothing is given
-   up, and the code is 1.
+   With courses on sale and no page readable it is not called, nothing is
+   declined, and the code is 1.
 4. **V4** — A pick of an unknown course, of one not offered, with an empty angle
-   or one of 301 characters gives the idea up after one call, with code 1. So do
-   two refused drafts, a model that declines and a 400, after their calls.
+   or one of 301 characters is declined as `checks_refused` after one call. So
+   are two refused drafts, after theirs. A model that declines to pick or to
+   write is `model_declined`, and a 400 `submission_invalid`. Each decline has the
+   source `{ "kind": "idea" }` and no other field than `reason`. The code is 1 for
+   the 400 and 0 for the rest.
 5. **V5** — A subject equal to a recent one is refused as `repeated_subject`,
    also with other capitals and spaces. One that differs by a word is accepted.
    A draft that names no course, another or two is refused as `missing_course`.
@@ -177,19 +193,24 @@ are doubles, and every text is invented and in English.
    same run, without another pick. An idea found in `retries` is picked, written
    with its reasons and submitted once. A second 422, in either case, is not
    followed by another submission.
-9. **V9** — A 409 `idea_not_due` drops the idea with code 0. The same code in
-   answer to a post or a request ends the run with code 1.
-10. **V10** — An idea given up is skipped one second before its 7 days end and
-    tried one second after. An accepted one leaves no time in the state file. A
-    file without `idea` is read as none given up.
+9. **V9** — A 409 `idea_not_due` drops the idea with code 0, in answer to a
+   submission or to a decline. The same code in answer to the submission of a
+   post or a request ends the run with code 1, and in answer to its decline it
+   is a decline that failed.
+10. **V10** — After a decline with no answer, and after one that answers 503, the
+    code is 1, the decline was sent once and the state file is unchanged. If the
+    next context offers no idea, that run sends no decline and calls no model. If
+    it offers one, that run picks anew before it sends anything about the idea. A
+    good draft is then submitted with no decline.
 11. **V11** — A course withdrawn between the pick and the second submission
-    leaves the idea for the next run, with code 1 and nothing given up.
+    leaves the idea for the next run, with code 1 and nothing declined.
 12. **V12** — With marked words in the pages, the angle, the recent subjects and
     the drafts, neither output holds any of them, in a run of each outcome.
-
 13. **V13** — A context with no `ideaDue` or no `recentSubjects`, with either of
     another type, with `ideaDue` true beside an idea in `retries`, or with two
     ideas there ends with code 1 without calling the model.
+14. **V14** — An idea in `retries` is declined, and the next context of the same
+    run says that another is due. It is not started, and the next run writes it.
 
 What this misses:
 
@@ -197,6 +218,9 @@ What this misses:
   catch the rest.
 - **A topic still in review.** `recentSubjects` leaves out drafts that staff have
   not decided on, so an idea may repeat a post's.
+- **An idea that changes while it is written.** Staff may reject the one waiting
+  for a second try, or a week may end, while the model works. The decline, like a
+  submission, then counts for the idea that is due by then.
 - **Variety.** Nothing makes the model take turns between courses. A business
   with one course on sale gets every idea about it.
 - **How good an idea is.** The evals gain one, with two invented courses and a
