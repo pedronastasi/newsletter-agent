@@ -100,7 +100,8 @@ Once a run, the agent asks the blog's public REST API for the `id`, `date` and
 `https://<blog>/wp-json/wp/v2/posts`. The day is the one the blog shows, in the
 blog's own time, and a post of that very day counts. The number of pages comes
 from the `X-WP-TotalPages` header. Without that header, or with more than 10
-pages, the list cannot be known to be whole, and the run ends with code 1 (C4).
+pages, the list cannot be known to be whole. No new post is then drafted in this
+run, which ends with code 1 (C4).
 Whoever runs the backend then moves `postsFrom` forward.
 
 A listed post is new when it is in neither `draftedPostIds` nor `retries`, nor
@@ -118,12 +119,17 @@ one in `retries` alike. The answer has to hold that `id` and a `link` that is
 `https` on the blog's host. The rest is as in spec 001: no redirect, no
 credentials, plain text, and no cutting of a long post.
 
-| What the blog answers                                | What the agent does                                                     |
-| ---------------------------------------------------- | ----------------------------------------------------------------------- |
-| The post                                             | Writes about it                                                         |
-| 401 or 404                                           | Drops it: it is no longer published. This is no failure                 |
-| A post that is protected, without text, or too long  | Gives it up, without calling the model                                  |
-| Anything else, in the list too, or no answer in time | Reports the post and tries no other in this run, which ends with code 1 |
+| What the blog answers                                | What the agent does                                                          |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------- |
+| The post                                             | Writes about it                                                              |
+| 401 or 404                                           | Drops it: it is no longer published. This is no failure                      |
+| A post that is protected, without text, or too long  | Gives it up, without calling the model                                       |
+| Anything else, in the list too, or no answer in time | Reports the post and tries no other post in this run, which ends with code 1 |
+
+A dropped post in `retries` is not written to the state file, so each run asks the
+blog for it once more, with a line on standard error. That costs no call to the
+model and leaves the code at 0, and the post is drafted if it is published again.
+Giving it up would lose that draft to save one request.
 
 One post's text is read once in a run, also when it is submitted twice.
 
@@ -186,7 +192,7 @@ package repeats by itself inside one wait does not, as in spec 001.
 
 The first post that does not fit ends the work. It and those after it are
 reported as left for the next run, and that alone does not change the code. A
-smaller one behind it does not jump ahead.
+smaller one behind it does not jump ahead, whatever kind of draft it is.
 
 ## A post the agent cannot draft is given up and skipped
 
@@ -243,10 +249,11 @@ are doubles, and every text is invented and in English.
    without calling the model. `retries` of other kinds, and fields this command
    does not read, change nothing.
 6. **V6** — A post that answers 401 or 404 is dropped with code 0, and the next
-   is drafted. One protected, without text or over the limit is given up with no
-   call to the model, and the next is drafted. A redirect, a 500, another `id`, a
-   `link` on another host, an answer over 2 MB and no answer each end the work
-   with code 1, in the list and in a post.
+   is drafted. One in `retries` is asked for again by the next run, and drafted
+   once the blog has it. One protected, without text or over the limit is given
+   up with no call to the model, and the next is drafted. After a redirect, a
+   500, another `id`, a `link` on another host, an answer over 2 MB or no answer,
+   in the list and in a post, no other post is tried and the code is 1.
 7. **V7** — The post is in a message apart from the rules, as plain text, and the
    model has no tools. Prices reach the model as spec 003 V8 says.
 8. **V8** — The post's link and the page of a course the draft names are

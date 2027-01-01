@@ -43,7 +43,13 @@ is `idea` on standard output.
 
 It goes after every request and post, and only when 5 of the 12 calls are left,
 or 3 for one in `retries`. Otherwise it is left for the next run, as spec 002
-says. Nobody waits for an idea.
+says. It is left too when a request or a post before it did not fit, even if the
+idea would: nothing jumps ahead. Nobody waits for an idea.
+
+What went wrong with the requests and posts does not hold it back. One that was
+given up, or that waits, is finished for this run. A blog that fails ends the
+posts alone, and an idea does not need it, so it is written. The run still ends
+with code 1. A backend that fails ends the run, the idea included.
 
 To an idea, the backend may also answer 409 `idea_not_due`. It means what
 `already_drafted` does: the idea is dropped, with code 0.
@@ -158,8 +164,10 @@ are doubles, and every text is invented and in English.
 6. **V6** — A percentage, a price only the page has and a link to another course
    are refused.
 7. **V7** — With 4 calls left the idea is not started and is reported as left,
-   with code 0. With 3, one in `retries` is. An idea never takes more than 5
-   calls.
+   with code 0. With 3, one in `retries` is, when nothing before it was left.
+   With 3 and a new post left for lack of calls, it is left too. After a blog
+   that fails, a due idea is submitted and the code is 1. An idea never takes
+   more than 5 calls.
 8. **V8** — After a first 422 the same course and angle are written again in the
    same run, without another pick. An idea found in `retries` is picked, written
    with its reasons and submitted once. A second 422, in either case, is not
